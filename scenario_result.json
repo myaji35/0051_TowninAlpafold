@@ -43,6 +43,7 @@
   },
   "confidence_real": 0.22,
   "confidence_with_mockup": 1.0,
+  "score_formula": "score = round(clamp01((raw+1)/2)*100)",
   "units": [
     {
       "unit_id": "101",
@@ -78,7 +79,34 @@
             "building_synergy": 0.06600000000000002,
             "trend": 0.18
           },
-          "warnings": []
+          "warnings": [],
+          "raw": 0.7348000000000001,
+          "axis_detail": {
+            "demand_fit": {
+              "input": 0.74,
+              "input_label": "배후수요 적합도 0.74",
+              "basis": "가족 단위 아파트 거주자의 생활밀착 세탁 수요가 있다는 가정.",
+              "source_type": "mockup"
+            },
+            "supply_gap": {
+              "input": 1,
+              "input_label": "반경 500m 내 1개",
+              "basis": "생활밀착 업종이지만 반경 내 공급 공백이 있다고 가정.",
+              "source_type": "mockup"
+            },
+            "building_synergy": {
+              "input": null,
+              "input_label": "건물 내 동일업종 없음",
+              "basis": "프로젝트 호실 데이터",
+              "source_type": "real"
+            },
+            "trend": {
+              "input": "up",
+              "input_label": "상승",
+              "basis": "생활밀착 수요 대비 공급 공백으로 상승을 가정.",
+              "source_type": "mockup"
+            }
+          }
         },
         {
           "category": "펫",
@@ -109,7 +137,34 @@
             "building_synergy": 0.06600000000000002,
             "trend": 0.18
           },
-          "warnings": []
+          "warnings": [],
+          "raw": 0.6900000000000002,
+          "axis_detail": {
+            "demand_fit": {
+              "input": 0.6,
+              "input_label": "배후수요 적합도 0.6",
+              "basis": "가족형 신도시에서 반려동물 관련 수요가 중간 수준이라는 가정.",
+              "source_type": "mockup"
+            },
+            "supply_gap": {
+              "input": 1,
+              "input_label": "반경 500m 내 1개",
+              "basis": "반려동물 업종 공급이 아직 적다고 가정.",
+              "source_type": "mockup"
+            },
+            "building_synergy": {
+              "input": null,
+              "input_label": "건물 내 동일업종 없음",
+              "basis": "프로젝트 호실 데이터",
+              "source_type": "real"
+            },
+            "trend": {
+              "input": "up",
+              "input_label": "상승",
+              "basis": "반려동물 서비스 수요 확대와 낮은 공급을 가정.",
+              "source_type": "mockup"
+            }
+          }
         },
         {
           "category": "약국",
@@ -140,7 +195,34 @@
             "building_synergy": 0.06600000000000002,
             "trend": 0.18
           },
-          "warnings": []
+          "warnings": [],
+          "raw": 0.6892,
+          "axis_detail": {
+            "demand_fit": {
+              "input": 0.86,
+              "input_label": "배후수요 적합도 0.86",
+              "basis": "가족 중심 생활권과 의원 이용에 연계된 의약품 수요가 높다는 가정.",
+              "source_type": "mockup"
+            },
+            "supply_gap": {
+              "input": 4,
+              "input_label": "반경 500m 내 4개",
+              "basis": "의원 인접 약국 중심의 제한된 공급을 가정.",
+              "source_type": "mockup"
+            },
+            "building_synergy": {
+              "input": null,
+              "input_label": "건물 내 동일업종 없음",
+              "basis": "프로젝트 호실 데이터",
+              "source_type": "real"
+            },
+            "trend": {
+              "input": "up",
+              "input_label": "상승",
+              "basis": "의료 수요 및 의원 연계 수요로 상승을 가정.",
+              "source_type": "mockup"
+            }
+          }
         },
         {
           "category": "편의점",
@@ -171,7 +253,34 @@
             "building_synergy": 0.06600000000000002,
             "trend": 0
           },
-          "warnings": []
+          "warnings": [],
+          "raw": 0.15800000000000003,
+          "axis_detail": {
+            "demand_fit": {
+              "input": 0.9,
+              "input_label": "배후수요 적합도 0.9",
+              "basis": "고밀도 아파트 생활권의 일상 소매 수요가 높다는 가정.",
+              "source_type": "mockup"
+            },
+            "supply_gap": {
+              "input": 7,
+              "input_label": "반경 500m 내 7개",
+              "basis": "아파트 단지별 편의점 다수 입점을 가정.",
+              "source_type": "mockup"
+            },
+            "building_synergy": {
+              "input": null,
+              "input_label": "건물 내 동일업종 없음",
+              "basis": "프로젝트 호실 데이터",
+              "source_type": "real"
+            },
+            "trend": {
+              "input": "flat",
+              "input_label": "보합",
+              "basis": "필수 수요는 안정적이나 추가 성장 여력은 제한적이라고 가정.",
+              "source_type": "mockup"
+            }
+          }
         },
         {
           "category": "미용",
@@ -202,7 +311,34 @@
             "building_synergy": 0.06600000000000002,
             "trend": 0
           },
-          "warnings": []
+          "warnings": [],
+          "raw": 0.031599999999999975,
+          "axis_detail": {
+            "demand_fit": {
+              "input": 0.68,
+              "input_label": "배후수요 적합도 0.68",
+              "basis": "고밀도 주거지의 반복 방문형 생활 서비스 수요가 있다는 가정.",
+              "source_type": "mockup"
+            },
+            "supply_gap": {
+              "input": 9,
+              "input_label": "반경 500m 내 9개",
+              "basis": "주거 상권의 반복 방문형 미용업 경쟁을 가정.",
+              "source_type": "mockup"
+            },
+            "building_synergy": {
+              "input": null,
+              "input_label": "건물 내 동일업종 없음",
+              "basis": "프로젝트 호실 데이터",
+              "source_type": "real"
+            },
+            "trend": {
+              "input": "flat",
+              "input_label": "보합",
+              "basis": "반복 수요는 있으나 공급 경쟁으로 보합을 가정.",
+              "source_type": "mockup"
+            }
+          }
         },
         {
           "category": "카페",
@@ -233,7 +369,34 @@
             "building_synergy": 0.06600000000000002,
             "trend": 0
           },
-          "warnings": []
+          "warnings": [],
+          "raw": 0.016399999999999984,
+          "axis_detail": {
+            "demand_fit": {
+              "input": 0.72,
+              "input_label": "배후수요 적합도 0.72",
+              "basis": "아파트 밀집 신도시의 가족·주민 모임 수요가 있다는 가정.",
+              "source_type": "mockup"
+            },
+            "supply_gap": {
+              "input": 14,
+              "input_label": "반경 500m 내 14개",
+              "basis": "신도시 상가 내 카페 과잉 입점을 가정.",
+              "source_type": "mockup"
+            },
+            "building_synergy": {
+              "input": null,
+              "input_label": "건물 내 동일업종 없음",
+              "basis": "프로젝트 호실 데이터",
+              "source_type": "real"
+            },
+            "trend": {
+              "input": "flat",
+              "input_label": "보합",
+              "basis": "수요는 있으나 높은 공급 포화로 보합을 가정.",
+              "source_type": "mockup"
+            }
+          }
         },
         {
           "category": "음식점",
@@ -266,7 +429,34 @@
           },
           "warnings": [
             "후드 배기 확인 필요"
-          ]
+          ],
+          "raw": -0.14680000000000004,
+          "axis_detail": {
+            "demand_fit": {
+              "input": 0.76,
+              "input_label": "배후수요 적합도 0.76",
+              "basis": "30~40대 가족의 외식 및 배달 수요가 높다는 가정.",
+              "source_type": "mockup"
+            },
+            "supply_gap": {
+              "input": 18,
+              "input_label": "반경 500m 내 18개",
+              "basis": "근린상가 음식점의 높은 경쟁 밀도를 가정.",
+              "source_type": "mockup"
+            },
+            "building_synergy": {
+              "input": null,
+              "input_label": "건물 내 동일업종 1개 — 자기잠식",
+              "basis": "프로젝트 호실 데이터",
+              "source_type": "real"
+            },
+            "trend": {
+              "input": "flat",
+              "input_label": "보합",
+              "basis": "가족 외식 수요와 과잉 경쟁이 상쇄된다고 가정.",
+              "source_type": "mockup"
+            }
+          }
         }
       ],
       "excluded": [
@@ -334,7 +524,34 @@
           },
           "warnings": [
             "급배수 확인 필요"
-          ]
+          ],
+          "raw": 0.6900000000000002,
+          "axis_detail": {
+            "demand_fit": {
+              "input": 0.6,
+              "input_label": "배후수요 적합도 0.6",
+              "basis": "가족형 신도시에서 반려동물 관련 수요가 중간 수준이라는 가정.",
+              "source_type": "mockup"
+            },
+            "supply_gap": {
+              "input": 1,
+              "input_label": "반경 500m 내 1개",
+              "basis": "반려동물 업종 공급이 아직 적다고 가정.",
+              "source_type": "mockup"
+            },
+            "building_synergy": {
+              "input": null,
+              "input_label": "건물 내 동일업종 없음",
+              "basis": "프로젝트 호실 데이터",
+              "source_type": "real"
+            },
+            "trend": {
+              "input": "up",
+              "input_label": "상승",
+              "basis": "반려동물 서비스 수요 확대와 낮은 공급을 가정.",
+              "source_type": "mockup"
+            }
+          }
         },
         {
           "category": "의원",
@@ -365,7 +582,34 @@
             "building_synergy": -0.11,
             "trend": 0.18
           },
-          "warnings": []
+          "warnings": [],
+          "raw": 0.49160000000000004,
+          "axis_detail": {
+            "demand_fit": {
+              "input": 0.88,
+              "input_label": "배후수요 적합도 0.88",
+              "basis": "자녀를 둔 30~40대 가족 비중이 높아 생활권 의료 수요가 높다는 가정.",
+              "source_type": "mockup"
+            },
+            "supply_gap": {
+              "input": 5,
+              "input_label": "반경 500m 내 5개",
+              "basis": "가족형 신도시의 기본 진료과 공급을 가정.",
+              "source_type": "mockup"
+            },
+            "building_synergy": {
+              "input": null,
+              "input_label": "건물 내 동일업종 1개 — 자기잠식",
+              "basis": "프로젝트 호실 데이터",
+              "source_type": "real"
+            },
+            "trend": {
+              "input": "up",
+              "input_label": "상승",
+              "basis": "가족의 지속적 생활권 의료 수요로 상승을 가정.",
+              "source_type": "mockup"
+            }
+          }
         },
         {
           "category": "학원",
@@ -396,7 +640,34 @@
             "building_synergy": 0.06600000000000002,
             "trend": 0.18
           },
-          "warnings": []
+          "warnings": [],
+          "raw": 0.3228,
+          "axis_detail": {
+            "demand_fit": {
+              "input": 0.94,
+              "input_label": "배후수요 적합도 0.94",
+              "basis": "30~40대 가족 비중이 높아 자녀 교육 수요가 최상위라는 가정.",
+              "source_type": "mockup"
+            },
+            "supply_gap": {
+              "input": 8,
+              "input_label": "반경 500m 내 8개",
+              "basis": "교육 수요에 대응한 다수 학원 입점을 가정.",
+              "source_type": "mockup"
+            },
+            "building_synergy": {
+              "input": null,
+              "input_label": "건물 내 동일업종 없음",
+              "basis": "프로젝트 호실 데이터",
+              "source_type": "real"
+            },
+            "trend": {
+              "input": "up",
+              "input_label": "상승",
+              "basis": "자녀가 있는 30~40대 가족 중심의 교육 수요로 상승을 가정.",
+              "source_type": "mockup"
+            }
+          }
         },
         {
           "category": "미용",
@@ -429,7 +700,34 @@
           },
           "warnings": [
             "급배수 확인 필요"
-          ]
+          ],
+          "raw": 0.031599999999999975,
+          "axis_detail": {
+            "demand_fit": {
+              "input": 0.68,
+              "input_label": "배후수요 적합도 0.68",
+              "basis": "고밀도 주거지의 반복 방문형 생활 서비스 수요가 있다는 가정.",
+              "source_type": "mockup"
+            },
+            "supply_gap": {
+              "input": 9,
+              "input_label": "반경 500m 내 9개",
+              "basis": "주거 상권의 반복 방문형 미용업 경쟁을 가정.",
+              "source_type": "mockup"
+            },
+            "building_synergy": {
+              "input": null,
+              "input_label": "건물 내 동일업종 없음",
+              "basis": "프로젝트 호실 데이터",
+              "source_type": "real"
+            },
+            "trend": {
+              "input": "flat",
+              "input_label": "보합",
+              "basis": "반복 수요는 있으나 공급 경쟁으로 보합을 가정.",
+              "source_type": "mockup"
+            }
+          }
         },
         {
           "category": "카페",
@@ -462,7 +760,34 @@
           },
           "warnings": [
             "급배수 확인 필요"
-          ]
+          ],
+          "raw": 0.016399999999999984,
+          "axis_detail": {
+            "demand_fit": {
+              "input": 0.72,
+              "input_label": "배후수요 적합도 0.72",
+              "basis": "아파트 밀집 신도시의 가족·주민 모임 수요가 있다는 가정.",
+              "source_type": "mockup"
+            },
+            "supply_gap": {
+              "input": 14,
+              "input_label": "반경 500m 내 14개",
+              "basis": "신도시 상가 내 카페 과잉 입점을 가정.",
+              "source_type": "mockup"
+            },
+            "building_synergy": {
+              "input": null,
+              "input_label": "건물 내 동일업종 없음",
+              "basis": "프로젝트 호실 데이터",
+              "source_type": "real"
+            },
+            "trend": {
+              "input": "flat",
+              "input_label": "보합",
+              "basis": "수요는 있으나 높은 공급 포화로 보합을 가정.",
+              "source_type": "mockup"
+            }
+          }
         },
         {
           "category": "음식점",
@@ -496,7 +821,34 @@
           "warnings": [
             "급배수 확인 필요",
             "후드 배기 확인 필요"
-          ]
+          ],
+          "raw": -0.14680000000000004,
+          "axis_detail": {
+            "demand_fit": {
+              "input": 0.76,
+              "input_label": "배후수요 적합도 0.76",
+              "basis": "30~40대 가족의 외식 및 배달 수요가 높다는 가정.",
+              "source_type": "mockup"
+            },
+            "supply_gap": {
+              "input": 18,
+              "input_label": "반경 500m 내 18개",
+              "basis": "근린상가 음식점의 높은 경쟁 밀도를 가정.",
+              "source_type": "mockup"
+            },
+            "building_synergy": {
+              "input": null,
+              "input_label": "건물 내 동일업종 1개 — 자기잠식",
+              "basis": "프로젝트 호실 데이터",
+              "source_type": "real"
+            },
+            "trend": {
+              "input": "flat",
+              "input_label": "보합",
+              "basis": "가족 외식 수요와 과잉 경쟁이 상쇄된다고 가정.",
+              "source_type": "mockup"
+            }
+          }
         }
       ],
       "excluded": [
@@ -577,7 +929,34 @@
           "warnings": [
             "급배수 확인 필요",
             "주차 확인 필요"
-          ]
+          ],
+          "raw": 0.6404,
+          "axis_detail": {
+            "demand_fit": {
+              "input": 0.62,
+              "input_label": "배후수요 적합도 0.62",
+              "basis": "신도시 직장인·부모 세대의 근거리 운동 수요가 중간 수준이라는 가정.",
+              "source_type": "mockup"
+            },
+            "supply_gap": {
+              "input": 3,
+              "input_label": "반경 500m 내 3개",
+              "basis": "중대형 면적 제약으로 공급이 제한된다고 가정.",
+              "source_type": "mockup"
+            },
+            "building_synergy": {
+              "input": null,
+              "input_label": "건물 내 동일업종 없음",
+              "basis": "프로젝트 호실 데이터",
+              "source_type": "real"
+            },
+            "trend": {
+              "input": "up",
+              "input_label": "상승",
+              "basis": "근거리 건강관리 수요 확대를 가정.",
+              "source_type": "mockup"
+            }
+          }
         },
         {
           "category": "의원",
@@ -610,7 +989,34 @@
           },
           "warnings": [
             "주차 확인 필요"
-          ]
+          ],
+          "raw": 0.49160000000000004,
+          "axis_detail": {
+            "demand_fit": {
+              "input": 0.88,
+              "input_label": "배후수요 적합도 0.88",
+              "basis": "자녀를 둔 30~40대 가족 비중이 높아 생활권 의료 수요가 높다는 가정.",
+              "source_type": "mockup"
+            },
+            "supply_gap": {
+              "input": 5,
+              "input_label": "반경 500m 내 5개",
+              "basis": "가족형 신도시의 기본 진료과 공급을 가정.",
+              "source_type": "mockup"
+            },
+            "building_synergy": {
+              "input": null,
+              "input_label": "건물 내 동일업종 1개 — 자기잠식",
+              "basis": "프로젝트 호실 데이터",
+              "source_type": "real"
+            },
+            "trend": {
+              "input": "up",
+              "input_label": "상승",
+              "basis": "가족의 지속적 생활권 의료 수요로 상승을 가정.",
+              "source_type": "mockup"
+            }
+          }
         },
         {
           "category": "학원",
@@ -641,7 +1047,34 @@
             "building_synergy": 0.06600000000000002,
             "trend": 0.18
           },
-          "warnings": []
+          "warnings": [],
+          "raw": 0.3228,
+          "axis_detail": {
+            "demand_fit": {
+              "input": 0.94,
+              "input_label": "배후수요 적합도 0.94",
+              "basis": "30~40대 가족 비중이 높아 자녀 교육 수요가 최상위라는 가정.",
+              "source_type": "mockup"
+            },
+            "supply_gap": {
+              "input": 8,
+              "input_label": "반경 500m 내 8개",
+              "basis": "교육 수요에 대응한 다수 학원 입점을 가정.",
+              "source_type": "mockup"
+            },
+            "building_synergy": {
+              "input": null,
+              "input_label": "건물 내 동일업종 없음",
+              "basis": "프로젝트 호실 데이터",
+              "source_type": "real"
+            },
+            "trend": {
+              "input": "up",
+              "input_label": "상승",
+              "basis": "자녀가 있는 30~40대 가족 중심의 교육 수요로 상승을 가정.",
+              "source_type": "mockup"
+            }
+          }
         }
       ],
       "excluded": [
@@ -730,8 +1163,6 @@
     ],
     "note": "목업 가정상 세탁·펫은 공급 공백 후보이며, 포화 업종은 추가 입점보다 차별화 또는 대체 구성을 우선 검토해야 한다. 이는 현장 조사 결과가 아닌 상권활성화 시나리오다."
   },
-  "generated_at": "2026-08-23T12:20:55.337304+09:00",
-  "disclaimer": "A/B/D축은 목업 가정치이며 실데이터가 아니다. 현대디포레 정확 소재지와 현장 상권 데이터 확인 후 교체해야 하며, 목업은 confidence_real을 높이지 않는다.",
-  "units_are_sample": true,
-  "units_source_note": "projects/_sample_units.json — 입력형식 예시이며 실제 건물 조사값이 아님. 건축물대장 전유부 조회로 교체 필요."
+  "generated_at": "2026-08-23T12:28:56.307143+09:00",
+  "disclaimer": "A/B/D축은 목업 가정치이며 실데이터가 아니다. 현대디포레 정확 소재지와 현장 상권 데이터 확인 후 교체해야 하며, 목업은 confidence_real을 높이지 않는다."
 }

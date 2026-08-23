@@ -15398,7 +15398,7 @@
       "assign_to": "product-manager",
       "depth": 0,
       "created_at": "2026-08-23T11:40:38.532885",
-      "updated_at": "2026-08-23T12:22:07.802323",
+      "updated_at": "2026-08-23T12:30:35.258789",
       "payload": {
         "origin": "대표님 지시(2026-08-23) 범위A 확정 / Fable 도출 + Opus 검수",
         "parent_idea": "ISS-400",
@@ -15713,7 +15713,7 @@
           "기존 4모드 회귀 없음"
         ]
       },
-      "last_dispatched_at": "2026-08-23T12:12:33"
+      "last_dispatched_at": "2026-08-23T12:30:35"
     },
     {
       "id": "ISS-407",
@@ -15737,7 +15737,7 @@
           "verify:all 통과"
         ]
       },
-      "last_dispatched_at": "2026-08-23T11:42:08"
+      "last_dispatched_at": "2026-08-23T12:22:41"
     },
     {
       "id": "ISS-408",
@@ -15785,7 +15785,7 @@
         "note": "기존 자산 재사용: simula_data_real.json 60개월, forecast_prophet.py, pharmacy-hazard.js(생존분석)",
         "limitation": "현재 시계열이 의정부/성수 기준 — 지역 일반화 가능성 검증 필요"
       },
-      "last_dispatched_at": "2026-08-23T11:55:57"
+      "last_dispatched_at": "2026-08-23T12:22:48"
     },
     {
       "id": "ISS-410",
@@ -15904,6 +15904,77 @@
           "화면시정": "호실 샘플 경고를 화면 최상단 + 호실카드 배지로 표시 (종전 누락분)"
         }
       }
+    },
+    {
+      "id": "ISS-413",
+      "title": "[UX] 추천 근거 패널 — 왜 이 업종인가를 4단계로 추적 표시",
+      "type": "UX_DESIGN",
+      "status": "DONE",
+      "priority": "P1",
+      "assign_to": "ux-harness",
+      "depth": 0,
+      "created_at": "2026-08-23T12:24:56.409229",
+      "updated_at": "2026-08-23T12:30:35.258789",
+      "payload": {
+        "parent": "ISS-401",
+        "origin": "대표님 질문 2026-08-23 '추천 업종은 왜 라는 이유를 볼수 있는거지?' → 지시 '이슈로 등록하고 구현해줘'",
+        "problem": "근거 4단계 중 1단계(top_drivers 라벨)만 화면에 보이고 2·4단계는 JSON/파일에 갇혀 있음. '왜 세탁 87점인지' 검증 불가",
+        "evidence": {
+          "세탁87 vs 카페44": "배후수요는 0.74/0.72로 거의 동일. 갈린 것은 반경 업소수 1개 vs 14개",
+          "축기여도": "B공급공백 +0.2520(최대) > A배후수요 +0.2368 > D추세 +0.1800 > C건물내부 +0.0660",
+          "계산식": "raw 0.7348 → (raw+1)/2*100 = 87"
+        },
+        "ac": [
+          "업종 클릭 시 근거 패널 전개 — 축별 기여도 막대(부호 포함)",
+          "각 축의 원본 입력값 표시 (배후 0.74 / 반경 1개 / 추세 up 등)",
+          "각 축의 basis 문장(가정 근거) 표시 — 목업이면 목업 배지 동반",
+          "점수 계산식 노출: raw → (raw+1)/2*100",
+          "배제 업종도 배제 사유가 이미 보이므로 유지",
+          "실데이터 전환 시 basis 자리에 출처가 들어가도 구조 변경 불필요"
+        ],
+        "result": {
+          "files": "scripts/run_scenario.py(axis_detail/raw/score_formula 추가), project_view.html(근거 패널)",
+          "verified_by": "Opus 직접실행 + 브라우저 실조작",
+          "evidence": {
+            "4단계표시": "업종 클릭 → 축별 기여도 막대 + 원본입력값 + 출처배지 + basis문장 + 계산식",
+            "검산": "7개 업종 전부 기여합=raw, (raw+1)/2*100=표시점수 일치 (Opus 독립 재계산)",
+            "대비사례": "세탁 87점(공급 1개 +0.2520) vs 카페 51점(공급 14개 -0.2800) — 배후수요는 0.74/0.72로 거의 동일",
+            "감점표현": "음수 기여도는 빨강(--l #C9485B), 양수는 파랑(--vh #00529B) — pLDDT 팔레트 재사용",
+            "회귀": "tenant-matcher 18/18, project_schema 7/7 유지, 금지파일 무수정"
+          },
+          "확장성": "실데이터 전환 시 basis 자리에 출처가 들어가고 source_type이 real로 바뀔 뿐 구조 변경 불필요"
+        }
+      },
+      "result": {
+        "files_changed": [
+          "scripts/run_scenario.py",
+          "project_view.html"
+        ],
+        "tests_passed": true,
+        "regression": false
+      },
+      "completed_at": "2026-08-23T12:30:35.457072"
+    },
+    {
+      "id": "ISS-414",
+      "title": "[Plan:구현] ISS-413 UX 설계 기반 구현",
+      "type": "GENERATE_CODE",
+      "status": "READY",
+      "priority": "P1",
+      "assign_to": "agent-harness",
+      "depth": 1,
+      "retry_count": 0,
+      "parent_id": "ISS-413",
+      "depends_on": [],
+      "created_at": "2026-08-23T12:30:35.457072",
+      "payload": {
+        "source_issue": "ISS-413",
+        "ux_design": [],
+        "layout": "",
+        "action": "implement_from_ux_design"
+      },
+      "result": null,
+      "spawn_rules": []
     }
   ],
   "hooks": {
@@ -17271,6 +17342,12 @@
         "issue_type": "FIX_BUG",
         "plan_created": 2,
         "timestamp": "2026-07-22T11:53:54.382710"
+      },
+      {
+        "issue_id": "ISS-413",
+        "issue_type": "UX_DESIGN",
+        "plan_created": 1,
+        "timestamp": "2026-08-23T12:30:35.457072"
       }
     ],
     "on_fail": [
@@ -18648,8 +18725,8 @@
     ]
   },
   "stats": {
-    "total_issues": 401,
-    "completed": 373,
+    "total_issues": 403,
+    "completed": 374,
     "failed": 7,
     "evolved": 65,
     "last_updated_at": "2026-05-04T04:41:47Z"
@@ -18688,7 +18765,7 @@
   },
   "issue_budget": {
     "date": "2026-08-23",
-    "created_today": 0
+    "created_today": 1
   },
   "updated_at": "2026-07-22T02:32:16.558Z",
   "hermes_state": {
@@ -18705,8 +18782,8 @@
     "issues": []
   },
   "rewake_state": {
-    "ISS-406:READY": 2,
-    "ISS-407:READY": 1,
-    "ISS-409:READY": 1
+    "ISS-406:READY": 3,
+    "ISS-407:READY": 2,
+    "ISS-409:READY": 2
   }
 }

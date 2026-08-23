@@ -40,6 +40,23 @@ td{padding:5px 4px;border-bottom:1px solid #f0f2f4;vertical-align:top}
 .cj-trap{background:#fce8e6;color:#c5221f}
 .cj-saturated{background:#f1f3f4;color:#5f6368}
 .drv{font-size:10.5px;color:var(--mut)}
+.rec-row{cursor:pointer}
+.rec-row:focus{outline:2px solid var(--vh);outline-offset:-2px}
+.toggle{display:inline-block;width:13px;color:var(--mut)}
+.detail-row[hidden]{display:none}
+.detail-row td{padding:0 4px 10px}
+.evidence{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:10px;margin-top:2px}
+.axis-detail{display:grid;grid-template-columns:110px minmax(90px,1fr) 70px;gap:7px 10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.axis-detail:last-of-type{border-bottom:0}
+.axis-name{font-size:11px;font-weight:700}
+.axis-input{font-size:11px;color:var(--mut);margin-top:3px}
+.axis-bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden}
+.axis-fill{height:100%;border-radius:99px}
+.axis-value{text-align:right;font:11px ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700}
+.basis{grid-column:1/-1;font-size:10.5px;color:var(--mut);line-height:1.45}
+.formula{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:9px;padding-top:8px;border-top:1px dashed var(--line)}
+.trap-note{color:var(--l);font-size:11px;font-weight:700;margin-bottom:8px}
+.t-missing{background:var(--line);color:var(--mut)}
 .exc{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);font-size:11px;color:var(--mut);line-height:1.6}
 .sum{display:grid;grid-template-columns:1fr 1fr 1fr;gap:11px}
 @media(max-width:760px){.sum{grid-template-columns:1fr}}
@@ -74,6 +91,25 @@ td{padding:5px 4px;border-bottom:1px solid #f0f2f4;vertical-align:top}
 const CJ={opportunity:'기회',trap:'함정',saturated:'포화'};
 const AXLAB={demand_fit:'A. 배후 수요',supply_gap:'B. 공급 포화',building_synergy:'C. 건물 내부',trend:'D. 시대 추세'};
 const AXW={demand_fit:0.32,supply_gap:0.28,building_synergy:0.22,trend:0.18};
+const AXSHORT={demand_fit:'배후 수요',supply_gap:'공급 공백',building_synergy:'건물 내부',trend:'업종 추세'};
+const SOURCE_BADGE={real:['t-real','실데이터'],mockup:['t-mock','목업'],missing:['t-missing','데이터없음']};
+function evidencePanel(x,d){
+ const contributions=x.axis_contributions||{};
+ const details=x.axis_detail||{};
+ const axes=Object.keys(AXLAB).sort((a,b)=>Math.abs(contributions[b]||0)-Math.abs(contributions[a]||0));
+ const max=Math.max(...axes.map(k=>Math.abs(contributions[k]||0)),0.0001);
+ const rows=axes.map(k=>{
+  const value=contributions[k]||0, detail=details[k]||{input_label:'데이터 없음',source_type:'missing'};
+  const badge=SOURCE_BADGE[detail.source_type]||SOURCE_BADGE.missing;
+  return '<div class="axis-detail"><div><div class="axis-name">'+AXSHORT[k]+'</div><div class="axis-input">'+detail.input_label+' <span class="tag '+badge[0]+'">'+badge[1]+'</span></div></div>'+
+   '<div class="axis-bar"><div class="axis-fill" style="width:'+(Math.abs(value)/max*100).toFixed(1)+'%;background:'+(value>=0?'var(--vh)':'var(--l)')+'"></div></div>'+
+   '<div class="axis-value">'+(value>=0?'+':'')+value.toFixed(4)+'</div>'+
+   '<div class="basis">'+(detail.basis||'데이터 없음')+'</div></div>';
+ }).join('');
+ const raw=typeof x.raw==='number'?x.raw:NaN;
+ return '<div class="evidence">'+(x.cross_judgment==='trap'?'<div class="trap-note">공급은 비었지만 배후수요가 낮아 감점됨</div>':'')+rows+
+  '<div class="formula">raw '+(Number.isFinite(raw)?raw.toFixed(4):'데이터 없음')+' → (raw+1)/2 × 100 = '+x.score+'점</div></div>';
+}
 fetch('scenario_result.json').then(r=>r.json()).then(d=>{
  const p=d.project;
  document.getElementById('pname').textContent=p.name+' — 상권활성화 프로젝트';
@@ -106,14 +142,28 @@ fetch('scenario_result.json').then(r=>r.json()).then(d=>{
  document.getElementById('units').innerHTML=d.units.map(u=>
   '<div class="u"><div class="hd"><div class="id">'+u.unit_id+'호</div>'+
   '<div class="sz">'+u.floor+'층 · '+u.area_m2+'㎡ '+(sampleUnits?'<span class="tag t-mock">샘플</span>':'<span class="tag t-real">실측</span>')+'</div></div>'+
-  '<table>'+u.ranked.slice(0,5).map(x=>
-   '<tr><td><b>'+x.category+'</b><div class="drv">'+x.top_drivers.map(t=>t.sign+t.text).join(' · ')+'</div></td>'+
+  '<table>'+u.ranked.slice(0,5).map((x,i)=>
+   '<tr class="rec-row" role="button" tabindex="0" aria-expanded="false" data-detail="detail-'+u.unit_id+'-'+i+'"><td><span class="toggle">▸</span><b>'+x.category+'</b><div class="drv">'+x.top_drivers.map(t=>t.sign+t.text).join(' · ')+'</div></td>'+
    '<td class="sc">'+x.score+'</td>'+
    '<td style="width:60px"><span class="bdg" style="background:'+x.grade.color+'">'+x.grade.actionLabel+'</span></td>'+
-   '<td style="width:44px"><span class="cj cj-'+x.cross_judgment+'">'+(CJ[x.cross_judgment]||'')+'</span></td></tr>').join('')+
+   '<td style="width:44px"><span class="cj cj-'+x.cross_judgment+'">'+(CJ[x.cross_judgment]||'')+'</span></td></tr>'+
+   '<tr class="detail-row" id="detail-'+u.unit_id+'-'+i+'" hidden><td colspan="4">'+evidencePanel(x,d)+'</td></tr>').join('')+
   '</table>'+
   (u.excluded.length?'<div class="exc"><b>물리조건 배제 '+u.excluded.length+'개</b><br>'+
    u.excluded.map(e=>e.category+' — '+e.reasons.join(', ')).join('<br>')+'</div>':'')+
   '</div>').join('');
+ document.getElementById('units').addEventListener('click',toggleEvidence);
+ document.getElementById('units').addEventListener('keydown',e=>{
+  if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('rec-row')){e.preventDefault();toggleEvidence(e);}
+ });
 }).catch(e=>{document.getElementById('alert').textContent='scenario_result.json 로드 실패: '+e;});
+function toggleEvidence(e){
+ const row=e.target.closest('.rec-row');
+ if(!row)return;
+ const detail=document.getElementById(row.dataset.detail);
+ const opening=detail.hidden;
+ detail.hidden=!opening;
+ row.setAttribute('aria-expanded',String(opening));
+ row.querySelector('.toggle').textContent=opening?'▾':'▸';
+}
 </script></body></html>

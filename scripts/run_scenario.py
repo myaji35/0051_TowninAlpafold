@@ -45,6 +45,61 @@ def unpack_mockup(document, field):
     return unpacked
 
 
+def mockup_axis_detail(document, category, field, input_label):
+    """Return one category's disclosed mockup input without inventing a fallback."""
+    categories = document.get("categories") if isinstance(document, dict) else None
+    item = categories.get(category) if isinstance(categories, dict) else None
+    value = item.get(field) if isinstance(item, dict) else None
+    if value is None:
+        return {"input": None, "input_label": "데이터 없음", "source_type": "missing"}
+    return {
+        "input": value,
+        "input_label": input_label(value),
+        "basis": item["basis"],
+        "source_type": "mockup",
+    }
+
+
+def axis_detail_for(category, project, documents):
+    demand = mockup_axis_detail(
+        documents["demand_fit"], category, "value",
+        lambda value: f"배후수요 적합도 {value}",
+    )
+    supply_document = documents["supply_gap"]
+    radius = supply_document.get("radius_m", 500) if isinstance(supply_document, dict) else 500
+    supply = mockup_axis_detail(
+        supply_document, category, "count",
+        lambda value: f"반경 {radius}m 내 {value}개",
+    )
+    trend_labels = {"up": "상승", "flat": "보합", "down": "하락"}
+    trend = mockup_axis_detail(
+        documents["trend"], category, "value",
+        lambda value: trend_labels.get(value, str(value)),
+    )
+
+    tenants = project.get("existing_tenants")
+    if isinstance(tenants, list):
+        same_count = sum(tenant == category for tenant in tenants)
+        building = {
+            "input": None,
+            "input_label": (
+                f"건물 내 동일업종 {same_count}개 — 자기잠식"
+                if same_count else "건물 내 동일업종 없음"
+            ),
+            "basis": "프로젝트 호실 데이터",
+            "source_type": "real",
+        }
+    else:
+        building = {"input": None, "input_label": "데이터 없음", "source_type": "missing"}
+
+    return {
+        "demand_fit": demand,
+        "supply_gap": supply,
+        "building_synergy": building,
+        "trend": trend,
+    }
+
+
 def run_matcher(project, units, context):
     runner = r"""
 const fs = require('fs');
@@ -54,7 +109,27 @@ const sandbox = {window: {}, console};
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), sandbox, {filename: process.argv[1]});
 const matcher = sandbox.window.TenantMatcher;
-const output = payload.units.map(unit => matcher.match(payload.project, unit, payload.context));
+const output = payload.units.map(unit => {
+  const matched = matcher.match(payload.project, unit, payload.context);
+  matched.ranked.forEach(item => {
+    const category = item.category;
+    const demand = payload.context.demand && payload.context.demand[category];
+    const count = payload.context.supply && payload.context.supply[category];
+    const tenants = payload.project.existing_tenants;
+    const sameCount = Array.isArray(tenants)
+      ? tenants.filter(tenant => tenant === category).length : null;
+    const trend = payload.context.trend && payload.context.trend[category];
+    const features = {
+      demand_fit: typeof demand === 'number' ? demand : null,
+      supply_gap: typeof count === 'number' ? Math.max(0, Math.min(1, 1 - count / 10)) : null,
+      building_synergy: sameCount == null ? null : (sameCount > 0
+        ? Math.max(0, Math.min(1, 0.5 - sameCount * 0.25)) : 0.65),
+      trend: trend === 'up' ? 1 : (trend === 'flat' ? 0.5 : (trend === 'down' ? 0 : null)),
+    };
+    item.raw = matcher.computeScore(features).raw;
+  });
+  return matched;
+});
 process.stdout.write(JSON.stringify({results: output, weights: matcher.WEIGHTS}));
 """
     payload = json.dumps(
@@ -164,6 +239,8 @@ def main():
     by_id = {unit.get("unit_id"): unit for unit in vacant}
     for matched in js_output["results"]:
         unit = by_id.get(matched.get("unit_id"), {})
+        for item in matched["ranked"]:
+            item["axis_detail"] = axis_detail_for(item["category"], project, documents)
         counts = Counter(item.get("cross_judgment") for item in matched["ranked"])
         units.append({
             "unit_id": matched.get("unit_id"),
@@ -179,6 +256,7 @@ def main():
         "axis_sources": axis_sources,
         "confidence_real": confidence_real,
         "confidence_with_mockup": confidence_with_mockup,
+        "score_formula": "score = round(clamp01((raw+1)/2)*100)",
         "units": units,
         "activation_summary": summarize(js_output["results"]),
         "generated_at": datetime.now(timezone.utc).astimezone().isoformat(),
