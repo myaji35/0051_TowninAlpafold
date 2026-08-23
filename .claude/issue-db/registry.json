@@ -15713,7 +15713,7 @@
           "기존 4모드 회귀 없음"
         ]
       },
-      "last_dispatched_at": "2026-08-23T12:30:35"
+      "last_dispatched_at": "2026-08-23T12:48:10"
     },
     {
       "id": "ISS-407",
@@ -16005,6 +16005,44 @@
         "origin": "intent-gate",
         "raw_prompt": "미구현 순서 정해서 구현해줘.",
         "close_reason": "게이트 자동생성 메타이슈. 실체는 ISS-409→406→407 3건이며 그쪽에서 처리."
+      }
+    },
+    {
+      "id": "ISS-416",
+      "title": "[UX] 수급 사분면 — 상권활성화 현황 1장 요약 (X:공급밀도 × Y:배후수요)",
+      "type": "UX_DESIGN",
+      "status": "COMPLETED",
+      "priority": "P1",
+      "assign_to": "ux-harness",
+      "depth": 0,
+      "created_at": "2026-08-23T12:52:37.636669",
+      "updated_at": "2026-08-23T13:02:21.254800",
+      "payload": {
+        "origin": "대표님 아이디어 수집 후 '① 수급 사분면 승인' (2026-08-23)",
+        "raw_prompt": "우선 현 프로젝트에서 상권활성화 현황이 시각적으로 표현되는것에 아이디어를 모아보자.",
+        "note": "대표님 제안형 발화 자동 포착. BACKLOG라 자동 착수 안 함 — 검토 후 READY로 올려야 실행된다.",
+        "parent": "ISS-401",
+        "problem": "현 화면은 호실별 리스트라 '이 상권이 지금 어떤 상태인가'가 안 보인다. 분양주가 첫 3초에 볼 것이 없다.",
+        "design": "2x2 사분면 SVG. X=공급밀도(반경 업소수), Y=배후수요. 10개 업종을 점으로. 기회(우상)/함정(우하 아닌 좌하)/포화(우측) 영역 구분",
+        "ac": [
+          "기존 cross_judgment(opportunity/trap/saturated)와 사분면 위치가 일치할 것",
+          "점 크기는 추천 점수, 색은 pLDDT 4분기 팔레트 (신규색 금지)",
+          "목업 축 기반이면 사분면에 목업 배지 표시",
+          "데이터 없는 축이면 '산출 불가' 표시하고 그리지 않음",
+          "호버/클릭 시 업종명·좌표값·점수 표시",
+          "기존 화면 요소 회귀 없음"
+        ],
+        "result": {
+          "files": "viz/plugins/supply-demand-quadrant.js (신규), project_view.html, scripts/run_scenario.py(집계버그 수정)",
+          "verified_by": "Opus 직접 대조 + 브라우저 확인",
+          "evidence": {
+            "판정일치": "전 호실 전 업종 사분면좌표 vs cross_judgment 불일치 0건",
+            "정규화일치": "clamp01(1-count/10) — tenant-matcher.js supplyGapValue와 동일 규칙 확인",
+            "화면": "사분면 점 10개, 업종라벨 10종, 기회영역 세탁·약국·의원·펫·헬스",
+            "회귀": "tenant-matcher 18/18, calc_trend 9/9, project_schema 7/7 유지"
+          },
+          "부수효과_버그발견": "activation_summary가 호실 교집합으로 집계해 약국·의원·헬스 3개 누락(기회 2개로 표시)했음. 사분면 도입이 이 결함을 드러냄 → 합집합 기준으로 수정, 10/10 업종 집계"
+        }
       }
     }
   ],
@@ -18756,7 +18794,7 @@
     ]
   },
   "stats": {
-    "total_issues": 404,
+    "total_issues": 405,
     "completed": 374,
     "failed": 7,
     "evolved": 65,
@@ -18813,8 +18851,7 @@
     "issues": []
   },
   "rewake_state": {
-    "ISS-406:READY": 3,
-    "ISS-407:READY": 3,
-    "ISS-409:READY": 2
+    "ISS-406:READY": 4,
+    "ISS-407:READY": 3
   }
 }

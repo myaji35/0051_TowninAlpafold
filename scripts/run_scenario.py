@@ -171,20 +171,27 @@ def source_record(axis, document, path):
 
 def summarize(results):
     judgments = {}
+    judgment_variants = {}
     for result in results:
         for item in result["ranked"]:
             category = item["category"]
-            judgments.setdefault(category, Counter())[item["cross_judgment"]] += 1
+            judgment = item["cross_judgment"]
+            judgments.setdefault(category, judgment)
+            judgment_variants.setdefault(category, set()).add(judgment)
 
-    dominant = {}
-    for category, counts in judgments.items():
-        dominant[category] = counts.most_common(1)[0][0]
-    opportunities = [
-        category for category in ("세탁", "펫")
-        if dominant.get(category) == "opportunity"
-    ]
-    traps = sorted(category for category, value in dominant.items() if value == "trap")
-    saturated = sorted(category for category, value in dominant.items() if value == "saturated")
+    for category, variants in sorted(judgment_variants.items()):
+        if len(variants) > 1:
+            print(
+                f"경고: 업종 '{category}'의 cross_judgment가 호실마다 다릅니다: "
+                f"{', '.join(sorted(variants))}",
+                file=sys.stderr,
+            )
+
+    opportunities = sorted(
+        category for category, value in judgments.items() if value == "opportunity"
+    )
+    traps = sorted(category for category, value in judgments.items() if value == "trap")
+    saturated = sorted(category for category, value in judgments.items() if value == "saturated")
     return {
         "opportunity_categories": opportunities,
         "trap_categories": traps,

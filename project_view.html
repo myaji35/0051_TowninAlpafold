@@ -60,6 +60,11 @@ td{padding:5px 4px;border-bottom:1px solid #f0f2f4;vertical-align:top}
 .exc{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);font-size:11px;color:var(--mut);line-height:1.6}
 .sum{display:grid;grid-template-columns:1fr 1fr 1fr;gap:11px}
 @media(max-width:760px){.sum{grid-template-columns:1fr}}
+.quadrant{max-width:520px;margin:0 auto 16px}
+.quadrant-title{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;margin-bottom:7px}
+.quadrant svg{display:block;width:100%;height:auto;aspect-ratio:1}
+.quadrant-unavailable{border:1px dashed var(--line);border-radius:8px;padding:24px 12px;text-align:center;color:var(--mut);font-size:12px}
+.quadrant-excluded{border-top:1px dashed var(--line);padding-top:7px;color:var(--mut);font-size:11px}
 .sbox{border-radius:8px;padding:11px}
 .s-op{background:#e9f6ec;border:1px solid #b7dfc2}
 .s-tr{background:#fdeceb;border:1px solid #f2bfbb}
@@ -81,12 +86,14 @@ td{padding:5px 4px;border-bottom:1px solid #f0f2f4;vertical-align:top}
 </div>
 
 <div class="card"><h2>상권활성화 판정 요약</h2>
+<div class="quadrant" id="supply-quadrant"></div>
 <div class="sum" id="sum"></div>
 <div class="note" id="sumnote"></div>
 </div>
 
 <div class="card"><h2>공실 호실별 추천</h2><div class="units" id="units"></div></div>
 </div>
+<script src="viz/plugins/supply-demand-quadrant.js"></script>
 <script>
 const CJ={opportunity:'기회',trap:'함정',saturated:'포화'};
 const AXLAB={demand_fit:'A. 배후 수요',supply_gap:'B. 공급 포화',building_synergy:'C. 건물 내부',trend:'D. 시대 추세'};
@@ -139,6 +146,22 @@ fetch('scenario_result.json').then(r=>r.json()).then(d=>{
   '<div class="sbox s-tr"><div class="t">함정 — 공급 없으나 수요도 없음</div><div class="v">'+(a.trap_categories.join(', ')||'없음')+'</div></div>'+
   '<div class="sbox s-sa"><div class="t">포화 — 이미 충분</div><div class="v">'+(a.saturated_categories.join(', ')||'없음')+'</div></div>';
  document.getElementById('sumnote').textContent=a.note;
+ const allRanked=new Map();
+ d.units.forEach(u=>u.ranked.forEach(x=>{
+  const previous=allRanked.get(x.category);
+  if(!previous||x.score>previous.score)allRanked.set(x.category,x);
+ }));
+ const excludedEverywhere=d.units.length?d.units[0].excluded.filter(e=>
+  d.units.every(u=>u.excluded.some(other=>other.category===e.category))):[];
+ const quadrantUnit={
+  ranked:Array.from(allRanked.values()),
+  excluded:excludedEverywhere,
+  axis_status:{
+   demand_fit:d.axis_sources.demand_fit&&d.axis_sources.demand_fit.type==='missing'?'missing':'used',
+   supply_gap:d.axis_sources.supply_gap&&d.axis_sources.supply_gap.type==='missing'?'missing':'used'
+  }
+ };
+ SupplyDemandQuadrant.render(document.getElementById('supply-quadrant'),quadrantUnit,d.axis_sources);
  document.getElementById('units').innerHTML=d.units.map(u=>
   '<div class="u"><div class="hd"><div class="id">'+u.unit_id+'호</div>'+
   '<div class="sz">'+u.floor+'층 · '+u.area_m2+'㎡ '+(sampleUnits?'<span class="tag t-mock">샘플</span>':'<span class="tag t-real">실측</span>')+'</div></div>'+
