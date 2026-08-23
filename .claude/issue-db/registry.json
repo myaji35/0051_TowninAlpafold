@@ -15534,10 +15534,10 @@
       "assign_to": "agent-harness",
       "depth": 1,
       "created_at": "2026-08-23T11:40:38.532885",
-      "updated_at": "2026-08-23T11:48:20.787968",
+      "updated_at": "2026-08-23T16:15:42.512845",
       "payload": {
         "parent": "ISS-401",
-        "blocked_reason": "data.go.kr 활용신청 필요 — 대표님 계정 권한(T2 EXPLICIT). 기존 0015 키는 폐기 확인됨",
+        "blocked_reason": "대표님 계정 활용신청 필요 — 스크립트는 완성됨. 신청 후 키만 주입하면 즉시 가동",
         "deliverable": "fetch 스크립트 + data_raw/sbiz_namyangju/*.json (반경 300/500m 업종중분류별 업소수)",
         "ac": [
           "현대디포레 좌표 반경 500m 업종별 업소수 JSON 산출",
@@ -15545,7 +15545,16 @@
           "파일 메타에 수집일·출처·반경 기록"
         ],
         "note": "실패경로4문항 2번(무음실패) 직접 적용 대상",
-        "axis": "B_공급포화"
+        "axis": "B_공급포화",
+        "started_by": "대표님 승인 2026-08-23 \"402, 408 승인\"",
+        "scope_note": "키 발급·활용신청은 대표님 계정 권한(대행 불가). Opus는 자동화 시도 + 수집 스크립트 완성 + 신청경로 안내까지.",
+        "result": {
+          "files": "scripts/fetch_sbiz.py (B축 공급포화 수집기)",
+          "verified_by": "Opus 직접실행 — 키없음 exit1 파일미생성, 폐기키로 실제 API 403 도달 확인(HTTP 경로 정상)",
+          "ready": "키가 들어오면 즉시 작동. DATA_GO_KR_KEY 환경변수만 설정하면 됨",
+          "endpoint": "apis.data.go.kr/B553077/api/open/sdsc2/storeListInRadius (살아있음 실측)",
+          "design": "페이지네이션 전량수집 + 10개 업종 키워드 매핑 + unmapped 카운트 보존(버리지 않음)"
+        }
       }
     },
     {
@@ -15713,7 +15722,7 @@
           "기존 4모드 회귀 없음"
         ]
       },
-      "last_dispatched_at": "2026-08-23T13:05:56"
+      "last_dispatched_at": "2026-08-23T13:27:55"
     },
     {
       "id": "ISS-407",
@@ -15737,7 +15746,7 @@
           "verify:all 통과"
         ]
       },
-      "last_dispatched_at": "2026-08-23T13:02:49"
+      "last_dispatched_at": "2026-08-23T13:31:03"
     },
     {
       "id": "ISS-408",
@@ -15748,18 +15757,27 @@
       "assign_to": "agent-harness",
       "depth": 1,
       "created_at": "2026-08-23T11:48:20.787968",
-      "updated_at": "2026-08-23T11:48:20.787968",
+      "updated_at": "2026-08-23T16:15:42.512845",
       "payload": {
         "parent": "ISS-401",
         "axis": "A_배후수요",
         "origin": "대표님 의견 2026-08-23 — 주거형태·인력구성 분석 필요",
-        "blocked_reason": "SGIS_CONSUMER_KEY/SECRET 빈 값(실측 확인). 대표님 계정 발급 필요",
+        "blocked_reason": "대표님 계정 키 발급 필요 — 스크립트는 완성됨",
         "deliverable": "SGIS fetch 스크립트 + data_raw/sgis_<지역>/*.json",
         "ac": [
           "반경 내 주거형태 비중(아파트/오피스텔/단독/빌라) 수집",
           "연령대·가구원수·세대수 수집",
           "키 부재/실패 시 명시 에러 + 파일 미생성 (합성값 금지)"
-        ]
+        ],
+        "started_by": "대표님 승인 2026-08-23 \"402, 408 승인\"",
+        "scope_note": "키 발급·활용신청은 대표님 계정 권한(대행 불가). Opus는 자동화 시도 + 수집 스크립트 완성 + 신청경로 안내까지.",
+        "result": {
+          "files": "scripts/fetch_sgis.py (A축 배후수요 수집기)",
+          "verified_by": "Opus 직접실행 — 키없음/인증실패 모두 exit1 파일미생성",
+          "endpoint": "sgisapi.kostat.go.kr/OpenAPI3 (실측 확인. sgis.kostat.go.kr은 302 리다이렉트 — 쓰면 안 됨)",
+          "design": "원시 통계만 저장. 인구통계→업종수요(0~1) 변환은 도메인 판단이라 별도 이슈로 분리 — 임의 계수 박으면 가짜채우기"
+        },
+        "followup": "A축은 키 확보 후에도 인구통계→업종수요 변환 규칙 정의가 추가로 필요(도메인 이슈)"
       }
     },
     {
@@ -18898,7 +18916,7 @@
     "issues": []
   },
   "rewake_state": {
-    "ISS-406:READY": 5,
-    "ISS-407:READY": 4
+    "ISS-406:READY": 6,
+    "ISS-407:READY": 5
   }
 }
