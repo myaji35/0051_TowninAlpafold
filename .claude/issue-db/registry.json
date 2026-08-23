@@ -15737,7 +15737,7 @@
           "verify:all 통과"
         ]
       },
-      "last_dispatched_at": "2026-08-23T12:22:41"
+      "last_dispatched_at": "2026-08-23T12:41:10"
     },
     {
       "id": "ISS-408",
@@ -15766,12 +15766,12 @@
       "id": "ISS-409",
       "title": "[US-G] D축 시대추세 — 업종별 증감 추세 산출",
       "type": "USER_STORY",
-      "status": "READY",
+      "status": "DONE_PARTIAL",
       "priority": "P1",
       "assign_to": "agent-harness",
       "depth": 1,
       "created_at": "2026-08-23T11:48:20.787968",
-      "updated_at": "2026-08-23T11:48:20.787968",
+      "updated_at": "2026-08-23T12:47:32.360788",
       "payload": {
         "parent": "ISS-401",
         "axis": "D_시대추세",
@@ -15783,7 +15783,18 @@
           "데이터 없는 업종은 '추세 판정 불가' — 보합으로 임의 처리 금지"
         ],
         "note": "기존 자산 재사용: simula_data_real.json 60개월, forecast_prophet.py, pharmacy-hazard.js(생존분석)",
-        "limitation": "현재 시계열이 의정부/성수 기준 — 지역 일반화 가능성 검증 필요"
+        "limitation": "현재 시계열이 의정부/성수 기준 — 지역 일반화 가능성 검증 필요",
+        "started_by": "대표님 지시 2026-08-23 \"미구현 순서 정해서 구현해줘\"",
+        "order": "1/3 — D축이 목업→실데이터 전환 가능한 유일 축이라 최우선",
+        "result": {
+          "files": "scripts/calc_trend.py, tests/test_calc_trend.py (9/9 PASS)",
+          "verified_by": "Opus 직접실행",
+          "판정": "도구는 완성. 그러나 입력 데이터가 합성이라 D축 실산출 불가 — 목업 유지",
+          "근거": "카페+331.1% 음식점+329.1% 편의점+329.6% 미용+327.0% — 4업종이 소수점까지 유사한 공통 성장곡선. 변별력 0",
+          "정직성조치": "산출물 marker를 real → synthetic_rejected 로 변경해 실데이터 오인 차단",
+          "해소조건": "상권정보 API(ISS-402) 확보 시 실제 업종별 개폐업 시계열로 재산출. calc_trend.py는 그대로 재사용 가능"
+        },
+        "reusable": "calc_trend 로직(최근12 vs 직전12, ±5% 임계)은 실데이터가 오면 그대로 작동"
       },
       "last_dispatched_at": "2026-08-23T12:22:48"
     },
@@ -15959,7 +15970,7 @@
       "id": "ISS-414",
       "title": "[Plan:구현] ISS-413 UX 설계 기반 구현",
       "type": "GENERATE_CODE",
-      "status": "READY",
+      "status": "CLOSED_DUPLICATE",
       "priority": "P1",
       "assign_to": "agent-harness",
       "depth": 1,
@@ -15971,10 +15982,30 @@
         "source_issue": "ISS-413",
         "ux_design": [],
         "layout": "",
-        "action": "implement_from_ux_design"
+        "action": "implement_from_ux_design",
+        "close_reason": "on_complete가 UX_DESIGN 완료를 '설계'로 보고 구현 체인을 자동 파생했으나, ISS-413은 설계가 아니라 구현까지 완료된 작업(커밋 9f641ba). 실체 없는 중복 이슈.",
+        "closed_by": "Opus 검수 — 자가착수 방지 규칙에 따라 미착수 후 종결"
       },
       "result": null,
-      "spawn_rules": []
+      "spawn_rules": [],
+      "last_dispatched_at": "2026-08-23T12:31:04",
+      "updated_at": "2026-08-23T12:31:20.236715"
+    },
+    {
+      "id": "ISS-415",
+      "title": "[지시] 미구현 순서 정해서 구현해줘.",
+      "type": "FEATURE_PLAN",
+      "status": "CLOSED_DUPLICATE",
+      "priority": "P1",
+      "assign_to": "product-manager",
+      "depth": 0,
+      "created_at": "2026-08-23T12:43:12.371164",
+      "updated_at": "2026-08-23T12:43:33.576850",
+      "payload": {
+        "origin": "intent-gate",
+        "raw_prompt": "미구현 순서 정해서 구현해줘.",
+        "close_reason": "게이트 자동생성 메타이슈. 실체는 ISS-409→406→407 3건이며 그쪽에서 처리."
+      }
     }
   ],
   "hooks": {
@@ -18725,7 +18756,7 @@
     ]
   },
   "stats": {
-    "total_issues": 403,
+    "total_issues": 404,
     "completed": 374,
     "failed": 7,
     "evolved": 65,
@@ -18783,7 +18814,7 @@
   },
   "rewake_state": {
     "ISS-406:READY": 3,
-    "ISS-407:READY": 2,
+    "ISS-407:READY": 3,
     "ISS-409:READY": 2
   }
 }
