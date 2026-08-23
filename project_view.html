@@ -1,0 +1,116 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>현대디포레 — 상권활성화 프로젝트</title>
+<style>
+:root{--bg:#f5f6f8;--surf:#fff;--line:#e3e6ea;--tx:#1a1d21;--mut:#6b7280;
+--vh:#00529B;--h:#5BC0EB;--m:#FED766;--l:#C9485B;--real:#137333;--mock:#b06000;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;padding:22px}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:21px;margin:0 0 3px}
+.sub{color:var(--mut);font-size:13px;margin-bottom:14px}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:10px;padding:15px;margin-bottom:14px}
+.card h2{font-size:13px;margin:0 0 11px;color:var(--mut);letter-spacing:.03em;text-transform:uppercase}
+.alert{background:#fff8e1;border:1px solid #f0d48a;border-left:4px solid #e8a33d;padding:11px 13px;border-radius:6px;margin-bottom:14px;font-size:13px;line-height:1.65}
+.alert b{color:#8a5a00}
+.kv{display:flex;gap:26px;flex-wrap:wrap}
+.kv div{font-size:13px}.kv span{color:var(--mut);display:block;font-size:11px;margin-bottom:2px}
+.axes{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+@media(max-width:760px){.axes{grid-template-columns:1fr 1fr}}
+.ax{border:1px solid var(--line);border-radius:8px;padding:10px}
+.ax .n{font-size:12px;font-weight:700;margin-bottom:5px}
+.tag{display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px}
+.t-real{background:#e6f4ea;color:var(--real)}
+.t-mock{background:#fdf0e0;color:var(--mock)}
+.ax .w{font-size:11px;color:var(--mut);margin-top:5px}
+.conf{display:flex;gap:22px;align-items:flex-end;margin-top:11px}
+.conf .big{font-size:26px;font-weight:800;line-height:1}
+.conf .lab{font-size:11px;color:var(--mut)}
+.units{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:13px}
+.u{border:1px solid var(--line);border-radius:9px;padding:13px}
+.u .hd{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:9px}
+.u .id{font-size:15px;font-weight:700}
+.u .sz{font-size:11px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+td{padding:5px 4px;border-bottom:1px solid #f0f2f4;vertical-align:top}
+.sc{font-variant-numeric:tabular-nums;font-weight:700;text-align:right;width:38px}
+.bdg{display:inline-block;padding:2px 7px;border-radius:99px;color:#fff;font-size:10px;font-weight:700}
+.cj{font-size:10px;padding:1px 6px;border-radius:3px;font-weight:700}
+.cj-opportunity{background:#e6f4ea;color:#137333}
+.cj-trap{background:#fce8e6;color:#c5221f}
+.cj-saturated{background:#f1f3f4;color:#5f6368}
+.drv{font-size:10.5px;color:var(--mut)}
+.exc{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);font-size:11px;color:var(--mut);line-height:1.6}
+.sum{display:grid;grid-template-columns:1fr 1fr 1fr;gap:11px}
+@media(max-width:760px){.sum{grid-template-columns:1fr}}
+.sbox{border-radius:8px;padding:11px}
+.s-op{background:#e9f6ec;border:1px solid #b7dfc2}
+.s-tr{background:#fdeceb;border:1px solid #f2bfbb}
+.s-sa{background:#f2f3f5;border:1px solid #dfe2e6}
+.sbox .t{font-size:11px;font-weight:700;margin-bottom:5px}
+.sbox .v{font-size:14px;font-weight:700}
+.note{font-size:12px;color:var(--mut);line-height:1.7;margin-top:10px}
+</style></head><body><div class="wrap">
+<h1 id="pname">—</h1>
+<div class="sub" id="paddr">—</div>
+<div class="alert" id="alert"></div>
+
+<div class="card"><h2>물건 개요</h2><div class="kv" id="kv"></div></div>
+
+<div class="card"><h2>4축 데이터 출처</h2>
+<div class="axes" id="axes"></div>
+<div class="conf" id="conf"></div>
+<div class="note" id="disc"></div>
+</div>
+
+<div class="card"><h2>상권활성화 판정 요약</h2>
+<div class="sum" id="sum"></div>
+<div class="note" id="sumnote"></div>
+</div>
+
+<div class="card"><h2>공실 호실별 추천</h2><div class="units" id="units"></div></div>
+</div>
+<script>
+const CJ={opportunity:'기회',trap:'함정',saturated:'포화'};
+const AXLAB={demand_fit:'A. 배후 수요',supply_gap:'B. 공급 포화',building_synergy:'C. 건물 내부',trend:'D. 시대 추세'};
+const AXW={demand_fit:0.32,supply_gap:0.28,building_synergy:0.22,trend:0.18};
+fetch('scenario_result.json').then(r=>r.json()).then(d=>{
+ const p=d.project;
+ document.getElementById('pname').textContent=p.name+' — 상권활성화 프로젝트';
+ document.getElementById('paddr').textContent=p.address+(p.location&&p.location.refined_address?' · '+p.location.refined_address:'');
+ const mocks=Object.entries(d.axis_sources).filter(([k,v])=>v.type==='mockup').map(([k])=>AXLAB[k]);
+ document.getElementById('alert').innerHTML=
+  '<b>⚠ 이 결과의 '+mocks.length+'개 축은 목업(가정치)입니다 — 현장 조사 결과가 아닙니다.</b><br>'+
+  '목업 축: '+mocks.join(' · ')+'<br>'+d.disclaimer;
+ document.getElementById('kv').innerHTML=
+  '<div><span>좌표</span>'+(p.location&&p.location.lat?p.location.lat.toFixed(5)+', '+p.location.lon.toFixed(5)+' <span class="tag t-real">실데이터</span>':'미확보')+'</div>'+
+  '<div><span>공실 호실</span>'+d.units.length+'개</div>'+
+  '<div><span>생성</span>'+(d.generated_at||'').slice(0,19).replace('T',' ')+'</div>';
+ document.getElementById('axes').innerHTML=Object.entries(d.axis_sources).map(([k,v])=>
+  '<div class="ax"><div class="n">'+AXLAB[k]+'</div>'+
+  '<span class="tag '+(v.type==='real'?'t-real">실데이터':'t-mock">목업')+'</span>'+
+  '<div class="w">가중치 '+(AXW[k]*100).toFixed(0)+'%'+(v.file?'<br>'+v.file.split('/').pop():'')+'</div></div>').join('');
+ document.getElementById('conf').innerHTML=
+  '<div><div class="big" style="color:var(--l)">'+d.confidence_real.toFixed(2)+'</div><div class="lab">실데이터 기준 신뢰도</div></div>'+
+  '<div><div class="big" style="color:var(--mut)">'+d.confidence_with_mockup.toFixed(2)+'</div><div class="lab">목업 포함(참고용)</div></div>';
+ document.getElementById('disc').textContent='※ 목업을 넣어도 실데이터 신뢰도는 올라가지 않습니다. A·B축 실데이터가 확보되면 0.22 → 1.00이 됩니다.';
+ const a=d.activation_summary;
+ document.getElementById('sum').innerHTML=
+  '<div class="sbox s-op"><div class="t">기회 — 수요 있고 공급 없음</div><div class="v">'+(a.opportunity_categories.join(', ')||'없음')+'</div></div>'+
+  '<div class="sbox s-tr"><div class="t">함정 — 공급 없으나 수요도 없음</div><div class="v">'+(a.trap_categories.join(', ')||'없음')+'</div></div>'+
+  '<div class="sbox s-sa"><div class="t">포화 — 이미 충분</div><div class="v">'+(a.saturated_categories.join(', ')||'없음')+'</div></div>';
+ document.getElementById('sumnote').textContent=a.note;
+ document.getElementById('units').innerHTML=d.units.map(u=>
+  '<div class="u"><div class="hd"><div class="id">'+u.unit_id+'호</div>'+
+  '<div class="sz">'+u.floor+'층 · '+u.area_m2+'㎡</div></div>'+
+  '<table>'+u.ranked.slice(0,5).map(x=>
+   '<tr><td><b>'+x.category+'</b><div class="drv">'+x.top_drivers.map(t=>t.sign+t.text).join(' · ')+'</div></td>'+
+   '<td class="sc">'+x.score+'</td>'+
+   '<td style="width:60px"><span class="bdg" style="background:'+x.grade.color+'">'+x.grade.actionLabel+'</span></td>'+
+   '<td style="width:44px"><span class="cj cj-'+x.cross_judgment+'">'+(CJ[x.cross_judgment]||'')+'</span></td></tr>').join('')+
+  '</table>'+
+  (u.excluded.length?'<div class="exc"><b>물리조건 배제 '+u.excluded.length+'개</b><br>'+
+   u.excluded.map(e=>e.category+' — '+e.reasons.join(', ')).join('<br>')+'</div>':'')+
+  '</div>').join('');
+}).catch(e=>{document.getElementById('alert').textContent='scenario_result.json 로드 실패: '+e;});
+</script></body></html>

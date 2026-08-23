@@ -1,0 +1,735 @@
+{
+  "project": {
+    "name": "현대디포레",
+    "address": "경기도 남양주시 다산동",
+    "location": {
+      "lon": 127.17861431328376,
+      "lat": 37.59497031871297,
+      "refined_address": "경기도 남양주시 다산동 156-10",
+      "pnu": null
+    }
+  },
+  "axis_sources": {
+    "demand_fit": {
+      "type": "mockup",
+      "file": "data_raw/mockup/namyangju_dasan_demand.json",
+      "marker": "mockup",
+      "badge": "[목업]",
+      "basis": "현대디포레의 정확 소재지는 미확인 상태이며, 2018~2020년 입주가 집중된 다산신도시의 30~40대 가족 중심·아파트 밀집 특성을 가정했다.",
+      "limitation": "실제 유동인구, 거주인구, 카드매출 또는 세대 구성 조사값이 아닌 시나리오용 가정치다."
+    },
+    "supply_gap": {
+      "type": "mockup",
+      "file": "data_raw/mockup/namyangju_dasan_supply.json",
+      "marker": "mockup",
+      "badge": "[목업]",
+      "basis": "신도시 상가의 전반적 과잉공급을 전제로 카페·음식점은 10개 이상, 세탁·펫은 0~1개의 공급 공백으로 가정했다.",
+      "limitation": "현대디포레 정확 좌표를 중심으로 한 인허가·사업체 전수조사 결과가 아닌 반경 500m 시나리오용 업소 수 가정치다."
+    },
+    "building_synergy": {
+      "type": "real",
+      "source": "project.json units",
+      "marker": null,
+      "badge": "[실데이터]"
+    },
+    "trend": {
+      "type": "mockup",
+      "file": "data_raw/mockup/category_trend.json",
+      "marker": "mockup",
+      "badge": "[목업]",
+      "basis": "다산신도시의 가족 중심 생활권이라는 가정에 따라 업종별 방향만 시나리오화했다.",
+      "limitation": "60개월 남양주 업종 시계열이 없으며, 프로젝트의 simula_data_real.json은 의정부·성수 기준이라 남양주에 그대로 적용할 수 없다."
+    }
+  },
+  "confidence_real": 0.22,
+  "confidence_with_mockup": 1.0,
+  "units": [
+    {
+      "unit_id": "101",
+      "area_m2": 48.5,
+      "floor": 1,
+      "ranked": [
+        {
+          "category": "세탁",
+          "score": 87,
+          "grade": {
+            "label": "high",
+            "color": "#5BC0EB",
+            "actionLabel": "추천"
+          },
+          "top_drivers": [
+            {
+              "sign": "+",
+              "text": "인근 공급 공백"
+            },
+            {
+              "sign": "+",
+              "text": "배후 수요"
+            },
+            {
+              "sign": "+",
+              "text": "업종 추세"
+            }
+          ],
+          "cross_judgment": "opportunity",
+          "axis_contributions": {
+            "demand_fit": 0.2368,
+            "supply_gap": 0.25200000000000006,
+            "building_synergy": 0.06600000000000002,
+            "trend": 0.18
+          },
+          "warnings": []
+        },
+        {
+          "category": "펫",
+          "score": 85,
+          "grade": {
+            "label": "high",
+            "color": "#5BC0EB",
+            "actionLabel": "추천"
+          },
+          "top_drivers": [
+            {
+              "sign": "+",
+              "text": "인근 공급 공백"
+            },
+            {
+              "sign": "+",
+              "text": "배후 수요"
+            },
+            {
+              "sign": "+",
+              "text": "업종 추세"
+            }
+          ],
+          "cross_judgment": "opportunity",
+          "axis_contributions": {
+            "demand_fit": 0.192,
+            "supply_gap": 0.25200000000000006,
+            "building_synergy": 0.06600000000000002,
+            "trend": 0.18
+          },
+          "warnings": []
+        },
+        {
+          "category": "약국",
+          "score": 84,
+          "grade": {
+            "label": "high",
+            "color": "#5BC0EB",
+            "actionLabel": "추천"
+          },
+          "top_drivers": [
+            {
+              "sign": "+",
+              "text": "배후 수요"
+            },
+            {
+              "sign": "+",
+              "text": "업종 추세"
+            },
+            {
+              "sign": "+",
+              "text": "인근 공급 공백"
+            }
+          ],
+          "cross_judgment": "opportunity",
+          "axis_contributions": {
+            "demand_fit": 0.2752,
+            "supply_gap": 0.168,
+            "building_synergy": 0.06600000000000002,
+            "trend": 0.18
+          },
+          "warnings": []
+        },
+        {
+          "category": "편의점",
+          "score": 58,
+          "grade": {
+            "label": "medium",
+            "color": "#FED766",
+            "actionLabel": "신중 검토"
+          },
+          "top_drivers": [
+            {
+              "sign": "+",
+              "text": "배후 수요"
+            },
+            {
+              "sign": "-",
+              "text": "인근 공급 공백"
+            },
+            {
+              "sign": "+",
+              "text": "건물 내 업종 구성"
+            }
+          ],
+          "cross_judgment": "saturated",
+          "axis_contributions": {
+            "demand_fit": 0.28800000000000003,
+            "supply_gap": -0.196,
+            "building_synergy": 0.06600000000000002,
+            "trend": 0
+          },
+          "warnings": []
+        },
+        {
+          "category": "미용",
+          "score": 52,
+          "grade": {
+            "label": "medium",
+            "color": "#FED766",
+            "actionLabel": "신중 검토"
+          },
+          "top_drivers": [
+            {
+              "sign": "-",
+              "text": "인근 공급 공백"
+            },
+            {
+              "sign": "+",
+              "text": "배후 수요"
+            },
+            {
+              "sign": "+",
+              "text": "건물 내 업종 구성"
+            }
+          ],
+          "cross_judgment": "saturated",
+          "axis_contributions": {
+            "demand_fit": 0.21760000000000002,
+            "supply_gap": -0.25200000000000006,
+            "building_synergy": 0.06600000000000002,
+            "trend": 0
+          },
+          "warnings": []
+        },
+        {
+          "category": "카페",
+          "score": 51,
+          "grade": {
+            "label": "medium",
+            "color": "#FED766",
+            "actionLabel": "신중 검토"
+          },
+          "top_drivers": [
+            {
+              "sign": "-",
+              "text": "인근 공급 공백"
+            },
+            {
+              "sign": "+",
+              "text": "배후 수요"
+            },
+            {
+              "sign": "+",
+              "text": "건물 내 업종 구성"
+            }
+          ],
+          "cross_judgment": "saturated",
+          "axis_contributions": {
+            "demand_fit": 0.2304,
+            "supply_gap": -0.28,
+            "building_synergy": 0.06600000000000002,
+            "trend": 0
+          },
+          "warnings": []
+        },
+        {
+          "category": "음식점",
+          "score": 43,
+          "grade": {
+            "label": "low",
+            "color": "#C9485B",
+            "actionLabel": "비추천"
+          },
+          "top_drivers": [
+            {
+              "sign": "-",
+              "text": "인근 공급 공백"
+            },
+            {
+              "sign": "+",
+              "text": "배후 수요"
+            },
+            {
+              "sign": "-",
+              "text": "건물 내 업종 구성"
+            }
+          ],
+          "cross_judgment": "saturated",
+          "axis_contributions": {
+            "demand_fit": 0.2432,
+            "supply_gap": -0.28,
+            "building_synergy": -0.11,
+            "trend": 0
+          },
+          "warnings": [
+            "후드 배기 확인 필요"
+          ]
+        }
+      ],
+      "excluded": [
+        {
+          "category": "의원",
+          "reasons": [
+            "최소 면적 60㎡ 미달"
+          ],
+          "warnings": []
+        },
+        {
+          "category": "학원",
+          "reasons": [
+            "최소 면적 50㎡ 미달",
+            "허용 층 아님"
+          ],
+          "warnings": []
+        },
+        {
+          "category": "헬스",
+          "reasons": [
+            "최소 면적 100㎡ 미달"
+          ],
+          "warnings": []
+        }
+      ],
+      "cross_judgment_counts": {
+        "opportunity": 3,
+        "saturated": 4
+      }
+    },
+    {
+      "unit_id": "201",
+      "area_m2": 75.0,
+      "floor": 2,
+      "ranked": [
+        {
+          "category": "펫",
+          "score": 85,
+          "grade": {
+            "label": "high",
+            "color": "#5BC0EB",
+            "actionLabel": "추천"
+          },
+          "top_drivers": [
+            {
+              "sign": "+",
+              "text": "인근 공급 공백"
+            },
+            {
+              "sign": "+",
+              "text": "배후 수요"
+            },
+            {
+              "sign": "+",
+              "text": "업종 추세"
+            }
+          ],
+          "cross_judgment": "opportunity",
+          "axis_contributions": {
+            "demand_fit": 0.192,
+            "supply_gap": 0.25200000000000006,
+            "building_synergy": 0.06600000000000002,
+            "trend": 0.18
+          },
+          "warnings": [
+            "급배수 확인 필요"
+          ]
+        },
+        {
+          "category": "의원",
+          "score": 75,
+          "grade": {
+            "label": "high",
+            "color": "#5BC0EB",
+            "actionLabel": "추천"
+          },
+          "top_drivers": [
+            {
+              "sign": "+",
+              "text": "배후 수요"
+            },
+            {
+              "sign": "+",
+              "text": "업종 추세"
+            },
+            {
+              "sign": "+",
+              "text": "인근 공급 공백"
+            }
+          ],
+          "cross_judgment": "opportunity",
+          "axis_contributions": {
+            "demand_fit": 0.2816,
+            "supply_gap": 0.14,
+            "building_synergy": -0.11,
+            "trend": 0.18
+          },
+          "warnings": []
+        },
+        {
+          "category": "학원",
+          "score": 66,
+          "grade": {
+            "label": "medium",
+            "color": "#FED766",
+            "actionLabel": "신중 검토"
+          },
+          "top_drivers": [
+            {
+              "sign": "+",
+              "text": "배후 수요"
+            },
+            {
+              "sign": "-",
+              "text": "인근 공급 공백"
+            },
+            {
+              "sign": "+",
+              "text": "업종 추세"
+            }
+          ],
+          "cross_judgment": "saturated",
+          "axis_contributions": {
+            "demand_fit": 0.3008,
+            "supply_gap": -0.22400000000000003,
+            "building_synergy": 0.06600000000000002,
+            "trend": 0.18
+          },
+          "warnings": []
+        },
+        {
+          "category": "미용",
+          "score": 52,
+          "grade": {
+            "label": "medium",
+            "color": "#FED766",
+            "actionLabel": "신중 검토"
+          },
+          "top_drivers": [
+            {
+              "sign": "-",
+              "text": "인근 공급 공백"
+            },
+            {
+              "sign": "+",
+              "text": "배후 수요"
+            },
+            {
+              "sign": "+",
+              "text": "건물 내 업종 구성"
+            }
+          ],
+          "cross_judgment": "saturated",
+          "axis_contributions": {
+            "demand_fit": 0.21760000000000002,
+            "supply_gap": -0.25200000000000006,
+            "building_synergy": 0.06600000000000002,
+            "trend": 0
+          },
+          "warnings": [
+            "급배수 확인 필요"
+          ]
+        },
+        {
+          "category": "카페",
+          "score": 51,
+          "grade": {
+            "label": "medium",
+            "color": "#FED766",
+            "actionLabel": "신중 검토"
+          },
+          "top_drivers": [
+            {
+              "sign": "-",
+              "text": "인근 공급 공백"
+            },
+            {
+              "sign": "+",
+              "text": "배후 수요"
+            },
+            {
+              "sign": "+",
+              "text": "건물 내 업종 구성"
+            }
+          ],
+          "cross_judgment": "saturated",
+          "axis_contributions": {
+            "demand_fit": 0.2304,
+            "supply_gap": -0.28,
+            "building_synergy": 0.06600000000000002,
+            "trend": 0
+          },
+          "warnings": [
+            "급배수 확인 필요"
+          ]
+        },
+        {
+          "category": "음식점",
+          "score": 43,
+          "grade": {
+            "label": "low",
+            "color": "#C9485B",
+            "actionLabel": "비추천"
+          },
+          "top_drivers": [
+            {
+              "sign": "-",
+              "text": "인근 공급 공백"
+            },
+            {
+              "sign": "+",
+              "text": "배후 수요"
+            },
+            {
+              "sign": "-",
+              "text": "건물 내 업종 구성"
+            }
+          ],
+          "cross_judgment": "saturated",
+          "axis_contributions": {
+            "demand_fit": 0.2432,
+            "supply_gap": -0.28,
+            "building_synergy": -0.11,
+            "trend": 0
+          },
+          "warnings": [
+            "급배수 확인 필요",
+            "후드 배기 확인 필요"
+          ]
+        }
+      ],
+      "excluded": [
+        {
+          "category": "편의점",
+          "reasons": [
+            "허용 층 아님"
+          ],
+          "warnings": []
+        },
+        {
+          "category": "세탁",
+          "reasons": [
+            "허용 층 아님"
+          ],
+          "warnings": [
+            "급배수 확인 필요"
+          ]
+        },
+        {
+          "category": "약국",
+          "reasons": [
+            "허용 층 아님"
+          ],
+          "warnings": [
+            "급배수 확인 필요"
+          ]
+        },
+        {
+          "category": "헬스",
+          "reasons": [
+            "최소 면적 100㎡ 미달"
+          ],
+          "warnings": [
+            "급배수 확인 필요"
+          ]
+        }
+      ],
+      "cross_judgment_counts": {
+        "opportunity": 2,
+        "saturated": 4
+      }
+    },
+    {
+      "unit_id": "301",
+      "area_m2": 110.0,
+      "floor": 3,
+      "ranked": [
+        {
+          "category": "헬스",
+          "score": 82,
+          "grade": {
+            "label": "high",
+            "color": "#5BC0EB",
+            "actionLabel": "추천"
+          },
+          "top_drivers": [
+            {
+              "sign": "+",
+              "text": "배후 수요"
+            },
+            {
+              "sign": "+",
+              "text": "인근 공급 공백"
+            },
+            {
+              "sign": "+",
+              "text": "업종 추세"
+            }
+          ],
+          "cross_judgment": "opportunity",
+          "axis_contributions": {
+            "demand_fit": 0.1984,
+            "supply_gap": 0.196,
+            "building_synergy": 0.06600000000000002,
+            "trend": 0.18
+          },
+          "warnings": [
+            "급배수 확인 필요",
+            "주차 확인 필요"
+          ]
+        },
+        {
+          "category": "의원",
+          "score": 75,
+          "grade": {
+            "label": "high",
+            "color": "#5BC0EB",
+            "actionLabel": "추천"
+          },
+          "top_drivers": [
+            {
+              "sign": "+",
+              "text": "배후 수요"
+            },
+            {
+              "sign": "+",
+              "text": "업종 추세"
+            },
+            {
+              "sign": "+",
+              "text": "인근 공급 공백"
+            }
+          ],
+          "cross_judgment": "opportunity",
+          "axis_contributions": {
+            "demand_fit": 0.2816,
+            "supply_gap": 0.14,
+            "building_synergy": -0.11,
+            "trend": 0.18
+          },
+          "warnings": [
+            "주차 확인 필요"
+          ]
+        },
+        {
+          "category": "학원",
+          "score": 66,
+          "grade": {
+            "label": "medium",
+            "color": "#FED766",
+            "actionLabel": "신중 검토"
+          },
+          "top_drivers": [
+            {
+              "sign": "+",
+              "text": "배후 수요"
+            },
+            {
+              "sign": "-",
+              "text": "인근 공급 공백"
+            },
+            {
+              "sign": "+",
+              "text": "업종 추세"
+            }
+          ],
+          "cross_judgment": "saturated",
+          "axis_contributions": {
+            "demand_fit": 0.3008,
+            "supply_gap": -0.22400000000000003,
+            "building_synergy": 0.06600000000000002,
+            "trend": 0.18
+          },
+          "warnings": []
+        }
+      ],
+      "excluded": [
+        {
+          "category": "카페",
+          "reasons": [
+            "허용 층 아님"
+          ],
+          "warnings": [
+            "급배수 확인 필요"
+          ]
+        },
+        {
+          "category": "음식점",
+          "reasons": [
+            "허용 층 아님"
+          ],
+          "warnings": [
+            "급배수 확인 필요",
+            "후드 배기 확인 필요"
+          ]
+        },
+        {
+          "category": "편의점",
+          "reasons": [
+            "허용 층 아님"
+          ],
+          "warnings": []
+        },
+        {
+          "category": "세탁",
+          "reasons": [
+            "허용 층 아님"
+          ],
+          "warnings": [
+            "급배수 확인 필요"
+          ]
+        },
+        {
+          "category": "약국",
+          "reasons": [
+            "허용 층 아님"
+          ],
+          "warnings": [
+            "급배수 확인 필요"
+          ]
+        },
+        {
+          "category": "미용",
+          "reasons": [
+            "허용 층 아님"
+          ],
+          "warnings": [
+            "급배수 확인 필요"
+          ]
+        },
+        {
+          "category": "펫",
+          "reasons": [
+            "허용 층 아님"
+          ],
+          "warnings": [
+            "급배수 확인 필요",
+            "주차 확인 필요"
+          ]
+        }
+      ],
+      "cross_judgment_counts": {
+        "opportunity": 2,
+        "saturated": 1
+      }
+    }
+  ],
+  "activation_summary": {
+    "opportunity_categories": [
+      "세탁",
+      "펫"
+    ],
+    "trap_categories": [],
+    "saturated_categories": [
+      "미용",
+      "음식점",
+      "카페",
+      "편의점",
+      "학원"
+    ],
+    "note": "목업 가정상 세탁·펫은 공급 공백 후보이며, 포화 업종은 추가 입점보다 차별화 또는 대체 구성을 우선 검토해야 한다. 이는 현장 조사 결과가 아닌 상권활성화 시나리오다."
+  },
+  "generated_at": "2026-08-23T12:09:49.984992+09:00",
+  "disclaimer": "A/B/D축은 목업 가정치이며 실데이터가 아니다. 현대디포레 정확 소재지와 현장 상권 데이터 확인 후 교체해야 하며, 목업은 confidence_real을 높이지 않는다."
+}

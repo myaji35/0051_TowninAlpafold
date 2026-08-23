@@ -15398,7 +15398,7 @@
       "assign_to": "product-manager",
       "depth": 0,
       "created_at": "2026-08-23T11:40:38.532885",
-      "updated_at": "2026-08-23T12:03:21.931201",
+      "updated_at": "2026-08-23T12:11:49.945507",
       "payload": {
         "origin": "대표님 지시(2026-08-23) 범위A 확정 / Fable 도출 + Opus 검수",
         "parent_idea": "ISS-400",
@@ -15786,6 +15786,77 @@
         "limitation": "현재 시계열이 의정부/성수 기준 — 지역 일반화 가능성 검증 필요"
       },
       "last_dispatched_at": "2026-08-23T11:55:57"
+    },
+    {
+      "id": "ISS-410",
+      "title": "[아이디어] 디포레를 사례로 가능한 실데이터, 없는것은 목업 데이터로 시나리오 만들어 테스트 해보자. 하나의 상권활성화 프로젝트로 등록하고 구현",
+      "type": "IDEA",
+      "status": "PROMOTED",
+      "priority": "P3",
+      "assign_to": "product-manager",
+      "depth": 0,
+      "created_at": "2026-08-23T12:05:16.078821",
+      "updated_at": "2026-08-23T12:05:45.719918",
+      "payload": {
+        "origin": "intent-gate:idea",
+        "raw_prompt": "디포레를 사례로 가능한 실데이터, 없는것은 목업 데이터로 시나리오 만들어 테스트 해보자. 하나의 상권활성화 프로젝트로 등록하고 구현하자.",
+        "note": "대표님 제안형 발화 자동 포착. BACKLOG라 자동 착수 안 함 — 검토 후 READY로 올려야 실행된다.",
+        "promoted_to": "ISS-411"
+      }
+    },
+    {
+      "id": "ISS-411",
+      "title": "[US-H] 현대디포레 상권활성화 프로젝트 — 실데이터+목업 혼합 시나리오 E2E",
+      "type": "USER_STORY",
+      "status": "DONE",
+      "priority": "P0",
+      "assign_to": "agent-harness",
+      "depth": 1,
+      "created_at": "2026-08-23T12:05:45.719918",
+      "updated_at": "2026-08-23T12:11:49.945507",
+      "payload": {
+        "parent": "ISS-401",
+        "origin": "대표님 지시 2026-08-23 '디포레를 사례로 가능한 실데이터, 없는것은 목업으로 시나리오 만들어 테스트. 하나의 상권활성화 프로젝트로 등록하고 구현'",
+        "deliverable": "projects/현대디포레/ 실프로젝트 + 축별 데이터(실/목업 구분) + 4축 전체 가동 시나리오 + 화면",
+        "data_policy": {
+          "실데이터": "VWorld(좌표·지번·용도지역) — 검증된 생존 키",
+          "목업": "A축 배후수요, B축 공급포화 — SGIS/상권API 미확보",
+          "규율": "모든 목업에 marker:'mockup' + basis(근거) + limitation 필수 기록. 화면에 실/목업 배지 표시. confidence는 실데이터 축만으로 산출 — 목업으로 신뢰도 올리지 않는다",
+          "근거": "이 저장소 data_raw/localdata_biz에 marker:synthetic 합성데이터가 실데이터 자리에 있던 전례"
+        },
+        "ac": [
+          "4축 전부 가동되는 시나리오로 공실 호실별 추천 산출",
+          "목업 축과 실데이터 축이 화면·JSON에서 명확히 구분",
+          "실데이터만의 confidence와 목업포함 결과가 함께 보일 것",
+          "Playwright 스크린샷 증거"
+        ],
+        "result": {
+          "files": "data_raw/mockup/*.json 3종, scripts/run_scenario.py, scenario_result.json, project_view.html",
+          "verified_by": "Opus 직접실행 + 브라우저 확인",
+          "evidence": {
+            "confidence_real": 0.22,
+            "confidence_with_mockup": 1.0,
+            "규율준수": "목업 3파일 모두 marker/basis/limitation/assumed_location 완비, data_raw/mockup/ 격리, 목업이 confidence_real을 올리지 않음",
+            "판정": {
+              "기회": [
+                "세탁",
+                "펫"
+              ],
+              "함정": [],
+              "포화": [
+                "미용",
+                "음식점",
+                "카페",
+                "편의점",
+                "학원"
+              ]
+            },
+            "호실별": "101호 세탁87/펫85/약국84, 201호 펫85/의원75, 301호 헬스82/의원75",
+            "회귀": "tenant-matcher 18/18, project_schema 7/7 유지"
+          },
+          "limitation": "디포레 정확 소재지 미확인 — 다산동 가정. A/B/D축 목업. 실데이터 확보 시 주소·축데이터만 교체하면 재실행됨"
+        }
+      }
     }
   ],
   "hooks": {
@@ -18530,7 +18601,7 @@
     ]
   },
   "stats": {
-    "total_issues": 400,
+    "total_issues": 401,
     "completed": 373,
     "failed": 7,
     "evolved": 65,

@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""Run the tenant matcher with real project data and disclosed mockups."""
+
+import argparse
+import json
+import subprocess
+import sys
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+MATCHER = ROOT / "viz" / "plugins" / "tenant-matcher.js"
+MOCKUP_FILES = {
+    "demand_fit": ROOT / "data_raw" / "mockup" / "namyangju_dasan_demand.json",
+    "supply_gap": ROOT / "data_raw" / "mockup" / "namyangju_dasan_supply.json",
+    "trend": ROOT / "data_raw" / "mockup" / "category_trend.json",
+}
+def load_json(path):
+    try:
+        with path.open(encoding="utf-8") as handle:
+            return json.load(handle)
+    except FileNotFoundError:
+        return None
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"JSON 파싱 실패: {path}: {exc}") from exc
+
+
+def unpack_mockup(document, field):
+    if document is None:
+        return None
+    if document.get("marker") != "mockup":
+        raise ValueError(f"목업 marker 누락: axis={document.get('axis', 'unknown')}")
+    categories = document.get("categories")
+    if not isinstance(categories, dict):
+        raise ValueError(f"목업 categories 형식 오류: axis={document.get('axis')}")
+    unpacked = {}
+    for category, item in categories.items():
+        if not isinstance(item, dict) or item.get("marker") != "mockup":
+            raise ValueError(f"업종 목업 marker 누락: {category}")
+        if not item.get("basis"):
+            raise ValueError(f"업종 목업 basis 누락: {category}")
+        unpacked[category] = item.get(field)
+    return unpacked
+
+
+def run_matcher(project, units, context):
+    runner = r"""
+const fs = require('fs');
+const vm = require('vm');
+const payload = JSON.parse(fs.readFileSync(0, 'utf8'));
+const sandbox = {window: {}, console};
+vm.createContext(sandbox);
+vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), sandbox, {filename: process.argv[1]});
+const matcher = sandbox.window.TenantMatcher;
+const output = payload.units.map(unit => matcher.match(payload.project, unit, payload.context));
+process.stdout.write(JSON.stringify({results: output, weights: matcher.WEIGHTS}));
+"""
+    payload = json.dumps(
+        {"project": project, "units": units, "context": context},
+        ensure_ascii=False,
+    )
+    try:
+        completed = subprocess.run(
+            ["node", "-e", runner, str(MATCHER)],
+            input=payload,
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+    except FileNotFoundError as exc:
+        raise RuntimeError("node 실행 파일을 찾을 수 없습니다") from exc
+    except subprocess.CalledProcessError as exc:
+        detail = exc.stderr.strip() or exc.stdout.strip() or str(exc)
+        raise RuntimeError(f"tenant-matcher.js 실행 실패: {detail}") from exc
+    try:
+        return json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("tenant-matcher.js 출력이 올바른 JSON이 아닙니다") from exc
+
+
+def source_record(axis, document, path):
+    if document is None:
+        return {"type": "missing", "file": str(path.relative_to(ROOT)), "marker": None,
+                "badge": "[미확보]"}
+    return {
+        "type": "mockup",
+        "file": str(path.relative_to(ROOT)),
+        "marker": document["marker"],
+        "badge": "[목업]",
+        "basis": document.get("basis"),
+        "limitation": document.get("limitation"),
+    }
+
+
+def summarize(results):
+    judgments = {}
+    for result in results:
+        for item in result["ranked"]:
+            category = item["category"]
+            judgments.setdefault(category, Counter())[item["cross_judgment"]] += 1
+
+    dominant = {}
+    for category, counts in judgments.items():
+        dominant[category] = counts.most_common(1)[0][0]
+    opportunities = [
+        category for category in ("세탁", "펫")
+        if dominant.get(category) == "opportunity"
+    ]
+    traps = sorted(category for category, value in dominant.items() if value == "trap")
+    saturated = sorted(category for category, value in dominant.items() if value == "saturated")
+    return {
+        "opportunity_categories": opportunities,
+        "trap_categories": traps,
+        "saturated_categories": saturated,
+        "note": (
+            "목업 가정상 세탁·펫은 공급 공백 후보이며, 포화 업종은 추가 입점보다 차별화 또는 "
+            "대체 구성을 우선 검토해야 한다. 이는 현장 조사 결과가 아닌 상권활성화 시나리오다."
+        ),
+    }
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="현대디포레 4축 업종 매칭 시나리오")
+    parser.add_argument("--project", required=True, type=Path)
+    parser.add_argument("--out", default=ROOT / "scenario_result.json", type=Path)
+    return parser.parse_args()
+
+
+def main():
+    args = parse_args()
+    project_path = args.project if args.project.is_absolute() else ROOT / args.project
+    out_path = args.out if args.out.is_absolute() else ROOT / args.out
+    project = load_json(project_path)
+    if project is None:
+        raise FileNotFoundError(f"프로젝트 파일 없음: {project_path}")
+
+    documents = {axis: load_json(path) for axis, path in MOCKUP_FILES.items()}
+    context = {
+        "demand": unpack_mockup(documents["demand_fit"], "value"),
+        "supply": unpack_mockup(documents["supply_gap"], "count"),
+        "trend": unpack_mockup(documents["trend"], "value"),
+    }
+    vacant = [unit for unit in project.get("units", []) if unit.get("status") == "vacant"]
+    js_output = run_matcher(project, vacant, context)
+    weights = js_output["weights"]
+
+    axis_sources = {
+        axis: source_record(axis, documents[axis], MOCKUP_FILES[axis])
+        for axis in ("demand_fit", "supply_gap")
+    }
+    axis_sources["building_synergy"] = {
+        "type": "real", "source": "project.json units", "marker": None, "badge": "[실데이터]"
+    }
+    axis_sources["trend"] = source_record("trend", documents["trend"], MOCKUP_FILES["trend"])
+
+    real_axes = ["building_synergy"] if isinstance(project.get("existing_tenants"), list) else []
+    available_axes = real_axes + [axis for axis, doc in documents.items() if doc is not None]
+    confidence_real = round(sum(weights[axis] for axis in real_axes), 2)
+    confidence_with_mockup = round(sum(weights[axis] for axis in set(available_axes)), 2)
+
+    units = []
+    by_id = {unit.get("unit_id"): unit for unit in vacant}
+    for matched in js_output["results"]:
+        unit = by_id.get(matched.get("unit_id"), {})
+        counts = Counter(item.get("cross_judgment") for item in matched["ranked"])
+        units.append({
+            "unit_id": matched.get("unit_id"),
+            "area_m2": unit.get("area_m2"),
+            "floor": unit.get("floor"),
+            "ranked": matched["ranked"],
+            "excluded": matched["excluded"],
+            "cross_judgment_counts": dict(counts),
+        })
+
+    result = {
+        "project": {key: project.get(key) for key in ("name", "address", "location")},
+        "axis_sources": axis_sources,
+        "confidence_real": confidence_real,
+        "confidence_with_mockup": confidence_with_mockup,
+        "units": units,
+        "activation_summary": summarize(js_output["results"]),
+        "generated_at": datetime.now(timezone.utc).astimezone().isoformat(),
+        "disclaimer": (
+            "A/B/D축은 목업 가정치이며 실데이터가 아니다. 현대디포레 정확 소재지와 현장 상권 "
+            "데이터 확인 후 교체해야 하며, 목업은 confidence_real을 높이지 않는다."
+        ),
+    }
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with out_path.open("w", encoding="utf-8") as handle:
+        json.dump(result, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+
+    print(f"프로젝트: {project.get('name')} / 공실 {len(units)}개")
+    print("경고: A축 배후수요, B축 공급포화, D축 업종추세는 모두 [목업] 가정치입니다.")
+    print(f"신뢰도: 실데이터만 {confidence_real:.2f} / 목업 포함 {confidence_with_mockup:.2f}")
+    for unit in units:
+        top = ", ".join(f"{item['category']}({item['score']})" for item in unit["ranked"][:3])
+        print(f"- {unit['unit_id']}호 ({unit['floor']}층, {unit['area_m2']}㎡) Top3: {top or '추천 없음'}")
+    print(f"결과 저장: {out_path}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"오류: {exc}", file=sys.stderr)
+        raise SystemExit(1)
