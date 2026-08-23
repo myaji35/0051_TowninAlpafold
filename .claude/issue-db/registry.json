@@ -15371,6 +15371,421 @@
         "duplicate_of": "ISS-289"
       },
       "completed_at": "2026-07-22T03:15:57.040Z"
+    },
+    {
+      "id": "ISS-400",
+      "title": "[아이디어] 공실율이 너무 높아. 이 프로젝트에 공실율 해결을 위한 입점업체를 컨설팅하는 서비스를 구현하고 싶어.",
+      "type": "IDEA",
+      "status": "PROMOTED",
+      "priority": "P3",
+      "assign_to": "product-manager",
+      "depth": 0,
+      "created_at": "2026-08-23T11:35:08.667992",
+      "updated_at": "2026-08-23T11:40:38.532885",
+      "payload": {
+        "origin": "intent-gate:idea",
+        "raw_prompt": "공실율이 너무 높아. 이 프로젝트에 공실율 해결을 위한 입점업체를 컨설팅하는 서비스를 구현하고 싶어.",
+        "note": "대표님 제안형 발화 자동 포착. BACKLOG라 자동 착수 안 함 — 검토 후 READY로 올려야 실행된다.",
+        "promoted_to": "ISS-401"
+      }
+    },
+    {
+      "id": "ISS-401",
+      "title": "[FEATURE_PLAN] 상권활성화 기반 공실 컨설팅 — 물건 프로젝트 + XimTier 역산 연동",
+      "type": "FEATURE_PLAN",
+      "status": "AWAITING_USER",
+      "priority": "P1",
+      "assign_to": "product-manager",
+      "depth": 0,
+      "created_at": "2026-08-23T11:40:38.532885",
+      "updated_at": "2026-08-23T12:03:21.931201",
+      "payload": {
+        "origin": "대표님 지시(2026-08-23) 범위A 확정 / Fable 도출 + Opus 검수",
+        "parent_idea": "ISS-400",
+        "goal": "미션=상권활성화. 물건(위치+개요)을 입력하면 프로젝트가 생성되고, 0035_XimTier 엔진(analyze/whatif/reverse_whatif/report)과 본 프로젝트의 reverse_whatif 자산을 이용해 '이 상권을 목표만큼 활성화하려면 이 건물 공실에 어떤 업종을 넣어야 하는가'를 역산한다. 현대디포레는 샘플 1건일 뿐 하드코딩 대상이 아니다.",
+        "success_criteria": [
+          "tenant-matcher 단위테스트 전체 PASS (카니발/하드게이트/공백가점/결측처리 각 2케이스+)",
+          "현대디포레 실데이터로 공실호실 1개 이상 Top5 + topDrivers 산출 + Playwright 증거",
+          "데이터 부재 시 '산출 불가' 출력 — mock/기본값/평균치 대입 0건 (grep 검증)",
+          "npm run verify:all 기존 스위트 회귀 없음"
+        ],
+        "children": [
+          "ISS-402",
+          "ISS-403",
+          "ISS-404",
+          "ISS-405",
+          "ISS-406",
+          "ISS-407"
+        ],
+        "opus_review": {
+          "adopted": [
+            "tenant-matcher 신규분리(pharmacy-scorer 확장 아님)",
+            "2단 판정 하드게이트→가중스코어",
+            "업소수0 vs 데이터없음 구분"
+          ],
+          "corrected": [
+            "Fable은 VWorld를 후속으로 미뤘으나 Opus 실호출 검증 결과 유일 생존 키(만료 2026-11-26) → P0 승격 (ISS-403)",
+            "Fable은 US-A를 유일병목이라 했으나 US-B/US-C는 외부API 무관 → 병렬 착수 가능"
+          ]
+        },
+        "measured_facts": {
+          "vworld": "LIVE (0031_LandCheck 키 재사용, 만료 2026-11-26, 남양주 지오코딩 OK)",
+          "kakao": "DEAD - JavaScript키가 들어있음(REST키 아님), 서버호출 불가",
+          "sgis": "DEAD - consumer_key/secret 둘 다 빈 값",
+          "data_go_kr(0015키)": "DEAD - SERVICE_KEY_IS_NOT_REGISTERED (상권정보/기상청 동일)",
+          "localdata_biz": "synthetic marker, 합성 5건, 의정부 금오동",
+          "namyangju_data": "0건"
+        },
+        "reusable_assets": [
+          "viz/plugins/pharmacy-scorer.js (패턴)",
+          "npl-buy/sell-scorer.js",
+          "pharmacy-hazard.js+km-curve.js (후속)",
+          "tests/pharmacy-scorer.test.mjs (테스트 구조)"
+        ],
+        "awaiting_reason": "대표님 착수 지시 대기. 등록만 완료(Opus 자가착수 금지 규칙). 필요 입력: ①현대디포레 정확 소재지 ②상권정보 API 활용신청 여부",
+        "started_by": "대표님 지시 2026-08-23 \"3건 진행해\"",
+        "scope_correction_2026-08-23": "대표님: '디포레는 예시이고 물건의 위치,개요를 입력하면 프로젝트가 될수 있게 하자' → 건물1채 분석기가 아니라 물건 단위 프로젝트 CRUD 서비스로 전환",
+        "corrections_2026-08-23": [
+          "정정1: 디포레 고정 → 물건 입력형 프로젝트 서비스",
+          "정정2: 미션=상권활성화, 엔진=0035_XimTier_ENG2 활용",
+          "정정3(대표님 의견): 4축 구조 — 배후수요(A)·공급포화(B)·건물내부(C)·시대추세(D). 종전 설계는 B·C만 있고 A(주거형태/인력구성)와 D(트렌드)가 누락. A×B 교차가 핵심 — 수요없음+공급없음은 기회가 아니라 함정"
+        ],
+        "ximtier": {
+          "path": "/Volumes/E_SSD/02_GitHub.nosync/0035_XimTier_ENG2",
+          "mcp": "전역 등록됨 (saas.ximtier.com/eng2, 실키 보유)",
+          "tools": {
+            "ximtier_analyze": "csv_path→dataset_id",
+            "ximtier_whatif": "dataset_id+overrides→영향예측",
+            "ximtier_reverse_whatif": "dataset_id+target_y→역산 처방 ⭐핵심",
+            "ximtier_report": "dataset_id→보고서"
+          }
+        },
+        "local_reverse_whatif_assets": {
+          "pipeline": "reverse_whatif_pipeline.py (train→explain→counterfactual/DiCE)",
+          "models": {
+            "vis": "r2=0.93, 130행, 강남동코드 — 사용가능",
+            "tx": "n_rows=1, r2=NaN — 학습불가 상태",
+            "tpv": "feature_importance<10% — 영향 미미",
+            "tdelta": "63% 달성률"
+          },
+          "controllable_levers": [
+            "소상공_평균",
+            "카페_평균",
+            "유동_평균"
+          ],
+          "limitation": "레버가 3개뿐 — 업종 세분화(세탁/의원/학원 등) 불가. 확장이 본 작업 실질과제"
+        },
+        "scoring_axes_4": {
+          "A_배후수요": {
+            "질문": "누가 사는가 → 무엇이 필요한가",
+            "지표": [
+              "주거형태(아파트/오피스텔/단독/빌라 비중)",
+              "세대수·인구",
+              "연령대 구성",
+              "가구원수(1인/신혼/가족/노령)",
+              "소득분위",
+              "상업인프라 수준"
+            ],
+            "데이터원": "SGIS 인구·가구 API (현재 키 빈값 — 미확보)",
+            "상태": "MISSING",
+            "역할": "공백업종이 '기회'인지 '수요없음'인지 가르는 축 ⭐"
+          },
+          "B_공급포화": {
+            "질문": "이미 충분한가",
+            "지표": [
+              "반경 300/500m 업종중분류별 업소수",
+              "업종별 밀도",
+              "최근 개·폐업"
+            ],
+            "데이터원": "소상공인 상권정보 API (미신청)",
+            "상태": "MISSING"
+          },
+          "C_건물내부": {
+            "질문": "이 건물 안에서 충돌/시너지",
+            "지표": [
+              "기 입주 업종 구성",
+              "동일업종 중복(카니발)",
+              "보완업종 시너지",
+              "호실 물리제약"
+            ],
+            "데이터원": "프로젝트 호실 입력 (ISS-404)",
+            "상태": "AVAILABLE"
+          },
+          "D_시대추세": {
+            "질문": "뜨는 업종인가 지는 업종인가",
+            "지표": [
+              "60개월 biz_new/biz_closed 증감",
+              "업종별 생존율 추세",
+              "Prophet 예측 방향"
+            ],
+            "데이터원": "simula_data_real.json(60개월) + forecast_prophet.py + pharmacy-hazard.js",
+            "상태": "PARTIAL — 시계열 있으나 의정부/성수 기준, 업종 세분화 필요"
+          }
+        },
+        "progress": "ISS-403/404/405 DONE. 남은것: ISS-402(B축 상권API·대표님신청), ISS-408(A축 SGIS·대표님발급), ISS-409(D축), ISS-406(UI), ISS-407(E2E)"
+      }
+    },
+    {
+      "id": "ISS-402",
+      "title": "[US-A] 남양주 상권 데이터 수집 — 소상공인시장진흥공단 상권정보 API",
+      "type": "USER_STORY",
+      "status": "BLOCKED",
+      "priority": "P0",
+      "assign_to": "agent-harness",
+      "depth": 1,
+      "created_at": "2026-08-23T11:40:38.532885",
+      "updated_at": "2026-08-23T11:48:20.787968",
+      "payload": {
+        "parent": "ISS-401",
+        "blocked_reason": "data.go.kr 활용신청 필요 — 대표님 계정 권한(T2 EXPLICIT). 기존 0015 키는 폐기 확인됨",
+        "deliverable": "fetch 스크립트 + data_raw/sbiz_namyangju/*.json (반경 300/500m 업종중분류별 업소수)",
+        "ac": [
+          "현대디포레 좌표 반경 500m 업종별 업소수 JSON 산출",
+          "API키 부재/호출실패 시 명시 에러 + 파일 미생성 (빈 배열 저장 금지)",
+          "파일 메타에 수집일·출처·반경 기록"
+        ],
+        "note": "실패경로4문항 2번(무음실패) 직접 적용 대상",
+        "axis": "B_공급포화"
+      }
+    },
+    {
+      "id": "ISS-403",
+      "title": "[US-A2] VWorld 연동 — 현대디포레 좌표·지번·용도지역·공시지가 수집",
+      "type": "USER_STORY",
+      "status": "DONE",
+      "priority": "P0",
+      "assign_to": "agent-harness",
+      "depth": 1,
+      "created_at": "2026-08-23T11:40:38.532885",
+      "updated_at": "2026-08-23T12:03:21.931201",
+      "payload": {
+        "parent": "ISS-403_correction_by_opus",
+        "origin": "Opus 검수 정정 — Fable이 후속으로 미뤘으나 유일 생존 키라 P0 승격",
+        "deliverable": "VWorld fetch 스크립트 + data_raw/vworld_namyangju/*.json",
+        "key_source": "0031_LandCheck/.env VWORLD_API_KEY (만료 2026-11-26)",
+        "ac": [
+          "현대디포레 주소→좌표 변환 성공 (ISS-402 반경조회 입력값이 됨)",
+          "지번·지목·용도지역·공시지가 수집",
+          "키 만료/실패 시 명시 에러 (합성값 대체 금지)"
+        ],
+        "unblocks": "ISS-402의 좌표 입력을 선공급 — 상권API 승인 전에도 진행 가능",
+        "started_by": "대표님 지시 2026-08-23 \"3건 진행해\"",
+        "result": {
+          "file": "scripts/fetch_vworld.py (158줄)",
+          "verified_by": "Opus 직접실행 — 남양주 다산동 좌표 확보(127.17861,37.59497), 실패시 파일미생성 exit1 확인",
+          "failures_path": "키부재/주소없음 모두 명시에러+파일미생성 PASS"
+        }
+      },
+      "last_dispatched_at": "2026-08-23T11:41:06"
+    },
+    {
+      "id": "ISS-404",
+      "title": "[US-B] 물건(프로젝트) 입력 스키마 + 생성 파이프라인",
+      "type": "USER_STORY",
+      "status": "DONE",
+      "priority": "P0",
+      "assign_to": "agent-harness",
+      "depth": 1,
+      "created_at": "2026-08-23T11:40:38.532885",
+      "updated_at": "2026-08-23T12:03:21.931201",
+      "payload": {
+        "parent": "ISS-401",
+        "deliverable": "프로젝트 스키마(물건 위치+개요+호실목록) + 생성/저장 로직. projects/<slug>/project.json. 현대디포레는 샘플 fixture 1건으로만 포함",
+        "ac": [
+          "위치(주소)+개요(건물명/용도/총층/준공년)+호실배열 입력으로 프로젝트 생성",
+          "주소 입력 시 ISS-403 VWorld 파이프라인 자동 호출 → 좌표/용도지역 자동 채움",
+          "필수필드 누락 reject / 미확인 필드 null 허용 + null 규칙 명시",
+          "업종분류를 상권정보API 분류체계와 동일코드로 통일"
+        ],
+        "note": "외부 API 무관 — 즉시 착수 가능. 단 호실 실측치는 대표님 제공 필요",
+        "critical": "US-B AC3(업종코드 통일)이 US-C 카니발/경쟁포화 판정의 전제. 어긋나면 판정 통째로 틀림",
+        "started_by": "대표님 지시 2026-08-23 \"3건 진행해\"",
+        "scope_correction": "고정 building_hyundai_depore.json → 범용 프로젝트 스키마로 전환",
+        "result": {
+          "files": "scripts/project_schema.py, create_project.py, tests/test_project_schema.py, projects/_sample_units.json (302줄)",
+          "verified_by": "Opus 직접실행 — 단위 7/7 PASS, 업종코드 JS↔PY 10개 완전일치, E2E 물건등록 성공, VWorld실패시 null+failures기록 PASS",
+          "e2e": "projects/현대디포레/project.json 생성 — 좌표 자동주입, existing_tenants 자동도출(음식점/의원)"
+        }
+      },
+      "last_dispatched_at": "2026-08-23T11:41:08"
+    },
+    {
+      "id": "ISS-405",
+      "title": "[US-C] tenant-matcher.js — 물리 하드게이트 + 4축 스코어링(배후수요·공급포화·건물내부·시대추세)",
+      "type": "USER_STORY",
+      "status": "DONE",
+      "priority": "P0",
+      "assign_to": "agent-harness",
+      "depth": 1,
+      "created_at": "2026-08-23T11:40:38.532885",
+      "updated_at": "2026-08-23T12:03:21.931201",
+      "payload": {
+        "parent": "ISS-401",
+        "deliverable": "viz/plugins/tenant-matcher.js + tests/tenant-matcher.test.mjs",
+        "ac": [
+          "1단 하드게이트: 물리제약(면적/층/급배수/후드/주차) 불충족 업종 즉시배제 + 배제사유 기록",
+          "2단 4축 스코어링: A배후수요 × B공급포화 교차 + C건물내카니발 + D시대추세, WEIGHTS 절대값합=1.00",
+          "A×B 교차 판정 필수: 수요高+공급低=기회 / 수요低+공급低=함정(감점) — 공백을 무조건 가점하면 안 됨",
+          "데이터 없는 축은 스코어링에서 제외 + '요인 제외(데이터 미확보)' 표기 — 평균치/기본값 대입 금지",
+          "축별 데이터 주입 가능한 구조 — 나중에 A/B 데이터 오면 구조 변경 없이 꽂힘"
+        ],
+        "pattern_source": "viz/plugins/pharmacy-scorer.js (WEIGHTS/NORMALIZERS/등급4분기/topDrivers 관례만 차용, 코드확장 아님)",
+        "note": "외부API 무관 — 로직·테스트 선행 가능(데이터는 fixture로)",
+        "started_by": "대표님 지시 2026-08-23 \"3건 진행해\"",
+        "axes": {
+          "A_배후수요": {
+            "질문": "누가 사는가 → 무엇이 필요한가",
+            "지표": [
+              "주거형태(아파트/오피스텔/단독/빌라 비중)",
+              "세대수·인구",
+              "연령대 구성",
+              "가구원수(1인/신혼/가족/노령)",
+              "소득분위",
+              "상업인프라 수준"
+            ],
+            "데이터원": "SGIS 인구·가구 API (현재 키 빈값 — 미확보)",
+            "상태": "MISSING",
+            "역할": "공백업종이 '기회'인지 '수요없음'인지 가르는 축 ⭐"
+          },
+          "B_공급포화": {
+            "질문": "이미 충분한가",
+            "지표": [
+              "반경 300/500m 업종중분류별 업소수",
+              "업종별 밀도",
+              "최근 개·폐업"
+            ],
+            "데이터원": "소상공인 상권정보 API (미신청)",
+            "상태": "MISSING"
+          },
+          "C_건물내부": {
+            "질문": "이 건물 안에서 충돌/시너지",
+            "지표": [
+              "기 입주 업종 구성",
+              "동일업종 중복(카니발)",
+              "보완업종 시너지",
+              "호실 물리제약"
+            ],
+            "데이터원": "프로젝트 호실 입력 (ISS-404)",
+            "상태": "AVAILABLE"
+          },
+          "D_시대추세": {
+            "질문": "뜨는 업종인가 지는 업종인가",
+            "지표": [
+              "60개월 biz_new/biz_closed 증감",
+              "업종별 생존율 추세",
+              "Prophet 예측 방향"
+            ],
+            "데이터원": "simula_data_real.json(60개월) + forecast_prophet.py + pharmacy-hazard.js",
+            "상태": "PARTIAL — 시계열 있으나 의정부/성수 기준, 업종 세분화 필요"
+          }
+        },
+        "build_order": "데이터 없이 4축 뼈대+테스트 선행(fixture) → 축별 데이터 도착 시 주입",
+        "result": {
+          "files": "viz/plugins/tenant-matcher.js(248줄) + tests/tenant-matcher.test.mjs(155줄)",
+          "verified_by": "Opus 직접실행 18/18 PASS + 브라우저 실조작 검증",
+          "cross_judge_evidence": "동일 공급조건에서 배후수요만 변경 → 세탁 87점(기회)→51점(함정), 의원 89→53. A×B 교차 실작동 확인",
+          "missing_axis": "배후데이터 없을 때 confidence 1.00→0.68, 가중치 재정규화, 평균값 미대입 확인"
+        }
+      },
+      "last_dispatched_at": "2026-08-23T11:41:18"
+    },
+    {
+      "id": "ISS-406",
+      "title": "[US-D] UI — 신규 '공실(Vacancy)' 모드",
+      "type": "USER_STORY",
+      "status": "READY",
+      "priority": "P1",
+      "assign_to": "ux-harness",
+      "depth": 1,
+      "created_at": "2026-08-23T11:40:38.532885",
+      "updated_at": "2026-08-23T11:44:52.090402",
+      "payload": {
+        "parent": "ISS-401",
+        "deliverable": "switchMode 5번째 모드: 공실호실목록 → 호실선택 → 추천Top5 + topDrivers근거 + 배제업종/사유",
+        "depends": [
+          "ISS-405"
+        ],
+        "primary_user": "건물주/자산관리자 (중개사 멀티빌딩은 후속)",
+        "ac": [
+          "프로젝트 목록 → 신규 물건 등록 폼(위치+개요+호실) → 추천 결과 화면",
+          "등급색상=기존 pLDDT 4분기 체계 그대로 (신규색 도입금지 — anti-pattern)",
+          "데이터 무/결측 시 '산출 불가' 명시표시",
+          "기존 4모드 회귀 없음"
+        ]
+      },
+      "last_dispatched_at": "2026-08-23T11:41:20"
+    },
+    {
+      "id": "ISS-407",
+      "title": "[US-E] E2E 검증 — 현대디포레 실측 저니",
+      "type": "USER_STORY",
+      "status": "READY",
+      "priority": "P1",
+      "assign_to": "test-harness",
+      "depth": 1,
+      "created_at": "2026-08-23T11:40:38.532885",
+      "updated_at": "2026-08-23T11:40:38.532885",
+      "payload": {
+        "parent": "ISS-401",
+        "deliverable": "verify_vacancy_*.mjs (Playwright) + 스크린샷",
+        "depends": [
+          "ISS-406"
+        ],
+        "ac": [
+          "실 API 데이터로 모드진입→호실선택→추천표시 PASS",
+          "API 데이터 제거 상태에서 '산출 불가' 경로 PASS",
+          "verify:all 통과"
+        ]
+      },
+      "last_dispatched_at": "2026-08-23T11:42:08"
+    },
+    {
+      "id": "ISS-408",
+      "title": "[US-F] A축 배후수요 데이터 — SGIS 인구·가구·주거형태 수집",
+      "type": "USER_STORY",
+      "status": "BLOCKED",
+      "priority": "P0",
+      "assign_to": "agent-harness",
+      "depth": 1,
+      "created_at": "2026-08-23T11:48:20.787968",
+      "updated_at": "2026-08-23T11:48:20.787968",
+      "payload": {
+        "parent": "ISS-401",
+        "axis": "A_배후수요",
+        "origin": "대표님 의견 2026-08-23 — 주거형태·인력구성 분석 필요",
+        "blocked_reason": "SGIS_CONSUMER_KEY/SECRET 빈 값(실측 확인). 대표님 계정 발급 필요",
+        "deliverable": "SGIS fetch 스크립트 + data_raw/sgis_<지역>/*.json",
+        "ac": [
+          "반경 내 주거형태 비중(아파트/오피스텔/단독/빌라) 수집",
+          "연령대·가구원수·세대수 수집",
+          "키 부재/실패 시 명시 에러 + 파일 미생성 (합성값 금지)"
+        ]
+      }
+    },
+    {
+      "id": "ISS-409",
+      "title": "[US-G] D축 시대추세 — 업종별 증감 추세 산출",
+      "type": "USER_STORY",
+      "status": "READY",
+      "priority": "P1",
+      "assign_to": "agent-harness",
+      "depth": 1,
+      "created_at": "2026-08-23T11:48:20.787968",
+      "updated_at": "2026-08-23T11:48:20.787968",
+      "payload": {
+        "parent": "ISS-401",
+        "axis": "D_시대추세",
+        "origin": "대표님 의견 2026-08-23 — 시대 트렌드 분석 필요",
+        "deliverable": "업종별 60개월 증감추세 산출 모듈 (biz_new/biz_closed 기반)",
+        "ac": [
+          "업종별 신규개업/폐업 추세 산출 (상승/보합/하락 3분류)",
+          "Prophet 예측 방향 반영 (기존 forecast_prophet.py 재사용)",
+          "데이터 없는 업종은 '추세 판정 불가' — 보합으로 임의 처리 금지"
+        ],
+        "note": "기존 자산 재사용: simula_data_real.json 60개월, forecast_prophet.py, pharmacy-hazard.js(생존분석)",
+        "limitation": "현재 시계열이 의정부/성수 기준 — 지역 일반화 가능성 검증 필요"
+      },
+      "last_dispatched_at": "2026-08-23T11:55:57"
     }
   ],
   "hooks": {
@@ -18115,8 +18530,8 @@
     ]
   },
   "stats": {
-    "total_issues": 273,
-    "completed": 249,
+    "total_issues": 400,
+    "completed": 373,
     "failed": 7,
     "evolved": 65,
     "last_updated_at": "2026-05-04T04:41:47Z"
@@ -18154,8 +18569,8 @@
     "count": 1
   },
   "issue_budget": {
-    "date": "2026-07-22",
-    "created_today": 4
+    "date": "2026-08-23",
+    "created_today": 0
   },
   "updated_at": "2026-07-22T02:32:16.558Z",
   "hermes_state": {
@@ -18172,8 +18587,8 @@
     "issues": []
   },
   "rewake_state": {
-    "ISS-264": 1,
-    "ISS-289": 1,
-    "ISS-291": 1
+    "ISS-406:READY": 1,
+    "ISS-407:READY": 1,
+    "ISS-409:READY": 1
   }
 }

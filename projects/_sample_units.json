@@ -1,0 +1,58 @@
+[
+  {
+    "_sample_note": "특정 건물의 실측치가 아닌 입력 형식 예시입니다.",
+    "unit_id": "101",
+    "floor": 1,
+    "area_m2": 48.5,
+    "water_supply": true,
+    "hood": null,
+    "parking": true,
+    "status": "vacant",
+    "current_category": null,
+    "rent_man": null
+  },
+  {
+    "unit_id": "102",
+    "floor": 1,
+    "area_m2": 62.0,
+    "water_supply": true,
+    "hood": true,
+    "parking": null,
+    "status": "occupied",
+    "current_category": "음식점",
+    "rent_man": 250
+  },
+  {
+    "unit_id": "201",
+    "floor": 2,
+    "area_m2": 75.0,
+    "water_supply": null,
+    "hood": null,
+    "parking": true,
+    "status": "vacant",
+    "current_category": null,
+    "rent_man": null
+  },
+  {
+    "unit_id": "202",
+    "floor": 2,
+    "area_m2": 90.0,
+    "water_supply": true,
+    "hood": false,
+    "parking": true,
+    "status": "occupied",
+    "current_category": "의원",
+    "rent_man": 320
+  },
+  {
+    "unit_id": "301",
+    "floor": 3,
+    "area_m2": 110.0,
+    "water_supply": null,
+    "hood": null,
+    "parking": null,
+    "status": "vacant",
+    "current_category": null,
+    "rent_man": null
+  }
+]
