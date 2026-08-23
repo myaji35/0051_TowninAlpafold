@@ -79,7 +79,10 @@ fetch('scenario_result.json').then(r=>r.json()).then(d=>{
  document.getElementById('pname').textContent=p.name+' — 상권활성화 프로젝트';
  document.getElementById('paddr').textContent=p.address+(p.location&&p.location.refined_address?' · '+p.location.refined_address:'');
  const mocks=Object.entries(d.axis_sources).filter(([k,v])=>v.type==='mockup').map(([k])=>AXLAB[k]);
+ const sampleUnits = d.units_are_sample!==false;
  document.getElementById('alert').innerHTML=
+  (sampleUnits?'<b>⛔ 호실 정보(면적·층·설비)는 실제 건물 조사값이 아닌 입력형식 예시입니다.</b><br>'+
+   '건축물대장 조회로 실측 호실을 확보해야 이 점수들이 의미를 갖습니다. (건축물대장 API 키 미확보)<br><br>':'')+
   '<b>⚠ 이 결과의 '+mocks.length+'개 축은 목업(가정치)입니다 — 현장 조사 결과가 아닙니다.</b><br>'+
   '목업 축: '+mocks.join(' · ')+'<br>'+d.disclaimer;
  document.getElementById('kv').innerHTML=
@@ -102,7 +105,7 @@ fetch('scenario_result.json').then(r=>r.json()).then(d=>{
  document.getElementById('sumnote').textContent=a.note;
  document.getElementById('units').innerHTML=d.units.map(u=>
   '<div class="u"><div class="hd"><div class="id">'+u.unit_id+'호</div>'+
-  '<div class="sz">'+u.floor+'층 · '+u.area_m2+'㎡</div></div>'+
+  '<div class="sz">'+u.floor+'층 · '+u.area_m2+'㎡ '+(sampleUnits?'<span class="tag t-mock">샘플</span>':'<span class="tag t-real">실측</span>')+'</div></div>'+
   '<table>'+u.ranked.slice(0,5).map(x=>
    '<tr><td><b>'+x.category+'</b><div class="drv">'+x.top_drivers.map(t=>t.sign+t.text).join(' · ')+'</div></td>'+
    '<td class="sc">'+x.score+'</td>'+

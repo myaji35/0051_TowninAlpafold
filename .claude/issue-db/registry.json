@@ -15398,7 +15398,7 @@
       "assign_to": "product-manager",
       "depth": 0,
       "created_at": "2026-08-23T11:40:38.532885",
-      "updated_at": "2026-08-23T12:11:49.945507",
+      "updated_at": "2026-08-23T12:22:07.802323",
       "payload": {
         "origin": "대표님 지시(2026-08-23) 범위A 확정 / Fable 도출 + Opus 검수",
         "parent_idea": "ISS-400",
@@ -15713,7 +15713,7 @@
           "기존 4모드 회귀 없음"
         ]
       },
-      "last_dispatched_at": "2026-08-23T11:41:20"
+      "last_dispatched_at": "2026-08-23T12:12:33"
     },
     {
       "id": "ISS-407",
@@ -15813,7 +15813,7 @@
       "assign_to": "agent-harness",
       "depth": 1,
       "created_at": "2026-08-23T12:05:45.719918",
-      "updated_at": "2026-08-23T12:11:49.945507",
+      "updated_at": "2026-08-23T12:14:31.554643",
       "payload": {
         "parent": "ISS-401",
         "origin": "대표님 지시 2026-08-23 '디포레를 사례로 가능한 실데이터, 없는것은 목업으로 시나리오 만들어 테스트. 하나의 상권활성화 프로젝트로 등록하고 구현'",
@@ -15855,6 +15855,53 @@
             "회귀": "tenant-matcher 18/18, project_schema 7/7 유지"
           },
           "limitation": "디포레 정확 소재지 미확인 — 다산동 가정. A/B/D축 목업. 실데이터 확보 시 주소·축데이터만 교체하면 재실행됨"
+        },
+        "post_review_defect": "호실 데이터가 샘플이라는 사실이 화면에 표시되지 않음 — ISS-412에서 시정"
+      }
+    },
+    {
+      "id": "ISS-412",
+      "title": "[US-I] 물건 개요 자동조사 — 공개 분양정보/건축물대장 루트 확보 및 기능화",
+      "type": "USER_STORY",
+      "status": "DONE",
+      "priority": "P0",
+      "assign_to": "agent-harness",
+      "depth": 1,
+      "created_at": "2026-08-23T12:14:31.554643",
+      "updated_at": "2026-08-23T12:22:07.802323",
+      "payload": {
+        "parent": "ISS-401",
+        "origin": "대표님 지적 2026-08-23 '디포레 분양정보, 건축물대장으로 대상 물건을 조사한건가?' + 지시 '가능한 공개된 분양정보 루트를 확인하고 기능으로 넣어줘'",
+        "problem": "종전 프로젝트의 호실 5개는 projects/_sample_units.json의 임의 예시였음. 실제 건물 조사 없이 점수를 산출했고, 화면 경고는 A/B/D축 목업만 알렸을 뿐 '호실 자체가 가짜'라는 사실은 표시하지 않았음(누락)",
+        "correction": {
+          "종전_가정": "다산동 127.17861,37.59497",
+          "실측_확정": "힐스테이트 지금디포레 = 경기도 남양주시 경춘로 490 (지금동), 127.16736,37.61005",
+          "오차": "약 1.9km — 반경 500m 상권분석이 다른 지역을 보고 있었음",
+          "근거": "VWorld POI 3건 교차일치(지금디포레5083 / 셀프빨래방 힐스테이트지금디포레점)"
+        },
+        "ac": [
+          "공개 분양정보 루트 조사 결과를 문서화(가용/불가 명시)",
+          "건축물대장 API 연동으로 총층수·준공년·용도·호실 정보 자동수집",
+          "조사 불가 항목은 null + 사유 기록 (임의 생성 금지)",
+          "샘플 호실과 실측 호실을 데이터·화면에서 명확히 구분"
+        ],
+        "result": {
+          "files": "scripts/fetch_building.py, scripts/fetch_lttot.py, docs/data-routes.md (+ fetch_vworld structure 보존 수정)",
+          "routes_확정": {
+            "건축물대장": "apis.data.go.kr/1613000/BldRgstHubService — 살아있음, 키만 필요 (BldRgstService_v2는 폐기 확인)",
+            "분양_아파트": "odcloud ApplyhomeInfoDetailSvc/getAPTLttotPblancDetail — 살아있음, 키 필요",
+            "분양_오피스텔상업": "…/getUrbtyOfctlLttotPblancDetail — 상가 분양정보, 키 필요",
+            "분양_무순위잔여": "…/getRemndrLttotPblancDetail — 미분양=공실단서, 키 필요"
+          },
+          "소재지_정정": {
+            "종전": "다산동 대표좌표 127.17861,37.59497(임의)",
+            "확정": "경기도 남양주시 경춘로 490 (다산동) 127.16736,37.61004",
+            "오차": "1.9km — 반경500m 상권분석이 다른 지역을 보고 있었음",
+            "근거": "VWorld POI 교차일치 + ROAD 지오코딩"
+          },
+          "결함수정": "fetch_vworld가 refined.structure를 버려 법정동코드 확보 불가 → structure 보존 추가. level4AC=4136056500 → sigungu 41360 / bjdong 56500 실측 확인",
+          "verified_by": "Opus 직접실행 — 실네트워크 VWorld 호출, 회귀 tenant-matcher 18/18 + project_schema 7/7 유지, create_project 하위호환 확인",
+          "화면시정": "호실 샘플 경고를 화면 최상단 + 호실카드 배지로 표시 (종전 누락분)"
         }
       }
     }
@@ -18658,7 +18705,7 @@
     "issues": []
   },
   "rewake_state": {
-    "ISS-406:READY": 1,
+    "ISS-406:READY": 2,
     "ISS-407:READY": 1,
     "ISS-409:READY": 1
   }

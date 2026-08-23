@@ -133,6 +133,7 @@ def main():
         "dataset_key": "vworld_land",
         "query_address": args.address,
         "refined_address": refined.get("text"),
+        "structure": refined.get("structure"),
         "point": {"lon": lon, "lat": lat},
         "pnu": pnu,
         "land_characteristics": land_characteristics,

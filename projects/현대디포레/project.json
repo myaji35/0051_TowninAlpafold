@@ -1,11 +1,11 @@
 {
   "project_id": "현대디포레",
   "name": "현대디포레",
-  "address": "경기도 남양주시 다산동",
+  "address": "경기도 남양주시 경춘로 490",
   "location": {
-    "lon": 127.17861431328376,
-    "lat": 37.59497031871297,
-    "refined_address": "경기도 남양주시 다산동 156-10",
+    "lon": 127.16736286911967,
+    "lat": 37.61004074552919,
+    "refined_address": "경기도 남양주시 경춘로 490 (다산동)",
     "pnu": null
   },
   "overview": {
@@ -73,7 +73,7 @@
       "rent_man": null
     }
   ],
-  "created_at": "2026-08-23T12:01:56.467509+09:00",
+  "created_at": "2026-08-23T12:20:54.838829+09:00",
   "data_sources": {
     "location": "vworld"
   },
