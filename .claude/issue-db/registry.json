@@ -15713,7 +15713,7 @@
           "기존 4모드 회귀 없음"
         ]
       },
-      "last_dispatched_at": "2026-08-23T12:48:10"
+      "last_dispatched_at": "2026-08-23T13:05:56"
     },
     {
       "id": "ISS-407",
@@ -15737,7 +15737,7 @@
           "verify:all 통과"
         ]
       },
-      "last_dispatched_at": "2026-08-23T12:41:10"
+      "last_dispatched_at": "2026-08-23T13:02:49"
     },
     {
       "id": "ISS-408",
@@ -16042,6 +16042,53 @@
             "회귀": "tenant-matcher 18/18, calc_trend 9/9, project_schema 7/7 유지"
           },
           "부수효과_버그발견": "activation_summary가 호실 교집합으로 집계해 약국·의원·헬스 3개 누락(기회 2개로 표시)했음. 사분면 도입이 이 결함을 드러냄 → 합집합 기준으로 수정, 10/10 업종 집계"
+        }
+      }
+    },
+    {
+      "id": "ISS-417",
+      "title": "[BM] 상권 요약 리포트 생성기 — $10 단건 판매용 PDF (무료/유료 경계 포함)",
+      "type": "GENERATE_CODE",
+      "status": "COMPLETED",
+      "priority": "P1",
+      "assign_to": "agent-harness",
+      "depth": 0,
+      "created_at": "2026-08-23T13:14:02.321125",
+      "updated_at": "2026-08-23T13:27:25.967371",
+      "payload": {
+        "parent": "ISS-401",
+        "origin": "대표님 지시 2026-08-23 '리포트 생성기부터 만들어줘. 상세정보는 추가 비용으로 제공. 상권의 요약에 맞게 내용 구성'",
+        "bm": {
+          "가격": "$10 이하 단건",
+          "상세": "추가 비용(별매)",
+          "수금": "PG 없이 계좌 직접 수금(payout-account 규칙)"
+        },
+        "설계원칙": "요약 리포트는 판정과 근거를 준다. 상세(호실 전체·축 원본데이터·경쟁분석)는 유료 별매로 남긴다.",
+        "ac": [
+          "scenario_result.json → PDF 1개 파이프라인",
+          "요약본에 들어갈 것: 물건개요·수급사분면·기회/포화 판정·대표 호실 Top3·신뢰도·데이터출처",
+          "상세본으로 뺄 것: 전체 호실 상세·축별 원본수치·근거4단계 전문·배제사유 전체",
+          "리포트 안에 유료 상세 안내 섹션(무엇이 더 오는지) 포함",
+          "LLM 호출 없이 생성 — 건당 원가 0 (템플릿+규칙 기반)",
+          "신뢰도가 낮으면 리포트에 명시 (목업 구간에서 판매 불가임을 표기)",
+          "Chrome headless 렌더 (한글 자간 겹침 회피)"
+        ],
+        "result": {
+          "files": "scripts/build_report.py, docs/상권요약_현대디포레_260823.{html,pdf}",
+          "verified_by": "Opus 직접실행 + PDF 3페이지 전량 시각검증(pdftoppm)",
+          "pdf": {
+            "페이지": 3,
+            "크기": "420KB",
+            "렌더": "Chrome headless(한글 자간 겹침 없음 확인)"
+          },
+          "무료유료경계": {
+            "요약본": "표지·물건개요·수급사분면·상권판정·대표호실1개Top3·신뢰도출처·상세안내",
+            "유료별매": "전호실 추천·근거4단계·물리배제사유·반경 업종별 업소수"
+          },
+          "판매게이트": "confidence_real<0.5 → 표지·본문 경고 + stderr 경고. 현재 0.22로 판매 부적합 명시",
+          "원가": "LLM 호출 0 — 템플릿+규칙 기반이라 건당 원가 없음($10 모델 성립 조건)",
+          "결함수정": "Chrome subprocess timeout 부재로 무한대기(Opus 실측 120초 타임아웃) → Popen+communicate(90s), PDF 존재 시 성공처리, 프로세스·임시프로필 정리. 재실행 exit=0 잔류 0 확인",
+          "회귀": "tenant-matcher 18/18, project_schema 7/7, calc_trend 9/9 유지"
         }
       }
     }
@@ -18794,7 +18841,7 @@
     ]
   },
   "stats": {
-    "total_issues": 405,
+    "total_issues": 406,
     "completed": 374,
     "failed": 7,
     "evolved": 65,
@@ -18851,7 +18898,7 @@
     "issues": []
   },
   "rewake_state": {
-    "ISS-406:READY": 4,
-    "ISS-407:READY": 3
+    "ISS-406:READY": 5,
+    "ISS-407:READY": 4
   }
 }
