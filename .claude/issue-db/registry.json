@@ -15634,10 +15634,10 @@
       "assign_to": "agent-harness",
       "depth": 1,
       "created_at": "2026-08-23T11:40:38.532885",
-      "updated_at": "2026-11-08T15:02:07.218711+00:00",
+      "updated_at": "2026-11-08T21:20:08.130312+00:00",
       "payload": {
         "parent": "ISS-401",
-        "blocked_reason": "대표님 결정 C(보류) 승인 반영 — DATA_GO_KR_KEY(또는 DATA_GOV_API_KEY) 미주입(.env 값 비어 있음). 수집기 fetch_sbiz.py는 완성·정상.",
+        "blocked_reason": "대표님 결정 C(보류, 2026-11-08T21:19 재확인) 반영 — DATA_GO_KR_KEY(또는 DATA_GOV_API_KEY) 여전히 미주입(2026-11-09 재확인). 수집기는 완성·정상.",
         "deliverable": "fetch 스크립트 + data_raw/sbiz_namyangju/*.json (반경 300/500m 업종중분류별 업소수)",
         "ac": [
           "현대디포레 좌표 반경 500m 업종별 업소수 JSON 산출",
@@ -15686,18 +15686,18 @@
         "decision": {
           "choice": "C",
           "label": "보류한다",
-          "text": "대표님 계정으로만 가능한 활용신청이 필요하므로 보류. 활용신청은 대표님 직접 진행 필요",
+          "text": "관제 자율 결정",
           "question": "대표님 계정으로 소상공인시장진흥공단 상권정보 데이터 활용신청을 지금 진행하시겠습니까?",
           "by": "대표님(헤르메스)",
-          "at": "2026-11-08T15:01:22.913Z"
+          "at": "2026-11-08T21:19:34.702Z"
         },
         "recommendation": {
           "verdict": "보류 유지(대표님 결정)",
-          "reason": "대표님 계정으로 키 발급 후 .env 의 DATA_GO_KR_KEY(또는 DATA_GOV_API_KEY) 에 값을 넣으면 READY 로 되돌려 즉시 수집",
+          "reason": "대표님 계정으로 키 발급 후 .env 에 DATA_GO_KR_KEY(또는 DATA_GOV_API_KEY) 값을 넣으면 READY 로 되돌려 즉시 수집",
           "risk": "낮음 — 코드 변경 없음",
           "effort": "키 주입 후 5분",
           "by": "factory-runner",
-          "at": "2026-11-08T15:02:07.218711+00:00"
+          "at": "2026-11-08T21:20:08.130312+00:00"
         },
         "decisions": [
           {
@@ -15705,16 +15705,22 @@
             "at": "2026-11-08T15:01:22.913Z",
             "by": "대표님(헤르메스)",
             "note": "대표님 계정으로만 가능한 활용신청이 필요하므로 보류. 활용신청은 대표님 직접 진행 필요"
+          },
+          {
+            "action": "decide",
+            "at": "2026-11-08T21:19:34.702Z",
+            "by": "대표님(헤르메스)",
+            "note": "관제 자율 결정"
           }
         ],
-        "approved_at": "2026-11-08T15:01:22.913Z",
+        "approved_at": "2026-11-08T21:19:34.702Z",
         "approved_by": "대표님(헤르메스)",
         "factory_check": {
-          "at": "2026-11-08T15:02:07.218711+00:00",
+          "at": "2026-11-08T21:20:08.130312+00:00",
           "by": "factory-runner",
           "cmd": "python3 scripts/fetch_sbiz.py --lon 127.2 --lat 37.6 --out <tmp>/sbiz.json",
-          "output": "오류: DATA_GO_KR_KEY 또는 DATA_GOV_API_KEY 환경변수가 필요합니다. / exit=1 / 산출 파일 0개",
-          "note": "키 없이 실행 시 명시 에러+파일 미생성 재확인. 구현할 코드 없음 — 키 주입 후 READY로 되돌리면 바로 수집"
+          "output": "키 부재 명시 에러 / exit=1 / 산출 파일 0개",
+          "note": "결정 C(보류) 재승인 — 구현할 코드 없음. 키 주입 전까지 재착수 불필요"
         }
       }
     },
@@ -15896,9 +15902,10 @@
           "synced_project": "fa3acb03-d83e-4045-aaba-843762b2207d",
           "synced_at": "2026-11-01T02:41:05.526202Z",
           "synced_description_hash": "f403ee4d08f10cf58d5542c276b11f9d2fcd2d7f9ccb0e832d7efa09f69103f0"
-        }
+        },
+        "check_mode": "ux-review"
       },
-      "last_dispatched_at": "2026-08-23T16:16:23"
+      "last_dispatched_at": "2026-11-09T00:02:33"
     },
     {
       "id": "ISS-407",
@@ -15948,12 +15955,12 @@
       "assign_to": "agent-harness",
       "depth": 1,
       "created_at": "2026-08-23T11:48:20.787968",
-      "updated_at": "2026-11-08T15:02:07.218711+00:00",
+      "updated_at": "2026-11-08T21:20:08.130312+00:00",
       "payload": {
         "parent": "ISS-401",
         "axis": "A_배후수요",
         "origin": "대표님 의견 2026-08-23 — 주거형태·인력구성 분석 필요",
-        "blocked_reason": "대표님 결정 C(보류) 승인 반영 — SGIS_CONSUMER_KEY·SGIS_CONSUMER_SECRET 미주입(.env 값 비어 있음). 수집기 fetch_sgis.py는 완성·정상.",
+        "blocked_reason": "대표님 결정 C(보류, 2026-11-08T21:19 재확인) 반영 — SGIS_CONSUMER_KEY·SGIS_CONSUMER_SECRET 여전히 미주입(2026-11-09 재확인). 수집기는 완성·정상.",
         "deliverable": "SGIS fetch 스크립트 + data_raw/sgis_<지역>/*.json",
         "ac": [
           "반경 내 주거형태 비중(아파트/오피스텔/단독/빌라) 수집",
@@ -16000,18 +16007,18 @@
         "decision": {
           "choice": "C",
           "label": "보류한다",
-          "text": "대표님 계정으로만 가능한 키 발급이 필요하므로 보류. 키 발급은 대표님 직접 진행 필요",
+          "text": "관제 자율 결정",
           "question": "대표님 계정으로 통계청 SGIS 데이터 이용 키를 지금 발급받으시겠습니까?",
           "by": "대표님(헤르메스)",
-          "at": "2026-11-08T15:01:25.138Z"
+          "at": "2026-11-08T21:19:37.041Z"
         },
         "recommendation": {
           "verdict": "보류 유지(대표님 결정)",
-          "reason": "대표님 계정으로 키 발급 후 .env 의 SGIS_CONSUMER_KEY·SGIS_CONSUMER_SECRET 에 값을 넣으면 READY 로 되돌려 즉시 수집",
+          "reason": "대표님 계정으로 키 발급 후 .env 에 SGIS_CONSUMER_KEY·SGIS_CONSUMER_SECRET 값을 넣으면 READY 로 되돌려 즉시 수집",
           "risk": "낮음 — 코드 변경 없음",
           "effort": "키 주입 후 5분",
           "by": "factory-runner",
-          "at": "2026-11-08T15:02:07.218711+00:00"
+          "at": "2026-11-08T21:20:08.130312+00:00"
         },
         "decisions": [
           {
@@ -16019,16 +16026,22 @@
             "at": "2026-11-08T15:01:25.138Z",
             "by": "대표님(헤르메스)",
             "note": "대표님 계정으로만 가능한 키 발급이 필요하므로 보류. 키 발급은 대표님 직접 진행 필요"
+          },
+          {
+            "action": "decide",
+            "at": "2026-11-08T21:19:37.041Z",
+            "by": "대표님(헤르메스)",
+            "note": "관제 자율 결정"
           }
         ],
-        "approved_at": "2026-11-08T15:01:25.138Z",
+        "approved_at": "2026-11-08T21:19:37.041Z",
         "approved_by": "대표님(헤르메스)",
         "factory_check": {
-          "at": "2026-11-08T15:02:07.218711+00:00",
+          "at": "2026-11-08T21:20:08.130312+00:00",
           "by": "factory-runner",
           "cmd": "python3 scripts/fetch_sgis.py --adm-cd 31130 --out <tmp>/sgis.json",
-          "output": "오류: SGIS_CONSUMER_KEY와 SGIS_CONSUMER_SECRET이 환경변수 또는 프로젝트 .env에 필요합니다. / exit=1 / 산출 파일 0개",
-          "note": "키 없이 실행 시 명시 에러+파일 미생성 재확인. 구현할 코드 없음 — 키 주입 후 READY로 되돌리면 바로 수집"
+          "output": "키 부재 명시 에러 / exit=1 / 산출 파일 0개",
+          "note": "결정 C(보류) 재승인 — 구현할 코드 없음. 키 주입 전까지 재착수 불필요"
         }
       }
     },
@@ -17971,7 +17984,45 @@
         "discovered_at": "2026-07-22T11:28:49.633887"
       }
     ],
-    "failure_patterns": [],
+    "failure_patterns": [
+      {
+        "pattern": "에이전트 'agent-harness' 반복 실패",
+        "evidence_issues": [
+          "ISS-402",
+          "ISS-408"
+        ],
+        "frequency": 2,
+        "root_cause_hint": "에이전트 프롬프트 또는 이슈 스펙 점검 필요 (에이전트: agent-harness)",
+        "incident_doc_ref": null,
+        "first_seen": "2026-11-08T15:02:34Z",
+        "last_seen": "2026-11-08T15:02:34Z"
+      },
+      {
+        "pattern": "scope_dir 미명시 이슈 → 실패율 증가",
+        "evidence_issues": [
+          "ISS-402",
+          "ISS-408"
+        ],
+        "frequency": 2,
+        "root_cause_hint": "이슈 생성 시 scope_dir 필드 필수 명시 필요",
+        "incident_doc_ref": null,
+        "first_seen": "2026-11-08T15:02:34Z",
+        "last_seen": "2026-11-08T15:02:34Z"
+      },
+      {
+        "pattern": "USER_STORY 이슈가 막힘·중단으로 끝남",
+        "evidence_issues": [
+          "ISS-402",
+          "ISS-408"
+        ],
+        "frequency": 2,
+        "root_cause_hint": "착수 전 선행 조건(권한·외부 상태·의존 카드)을 먼저 확인하고, 막히면 이유를 남겨라",
+        "incident_doc_ref": null,
+        "first_seen": "2026-11-08T15:02:34Z",
+        "last_seen": "2026-11-08T15:02:34Z",
+        "issue_type": "USER_STORY"
+      }
+    ],
     "meta_observations": [
       {
         "cycle": 1,
@@ -19150,8 +19201,8 @@
     "count": 1
   },
   "issue_budget": {
-    "date": "2026-08-23",
-    "created_today": 1
+    "date": "2026-11-09",
+    "created_today": 0
   },
   "updated_at": "2026-07-22T02:32:16.558Z",
   "hermes_state": {
@@ -19168,7 +19219,7 @@
     "issues": []
   },
   "rewake_state": {
-    "ISS-406:READY": 7,
+    "ISS-406:READY": 8,
     "ISS-407:READY": 6
   }
 }
