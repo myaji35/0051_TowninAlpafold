@@ -34,7 +34,7 @@
       "Bash(bin/*)",
       "Bash(jq *)",
       "Bash(rm /tmp/harness-freeze.env)",
-      "Bash(/Users/gangseungsig/.claude/skills/gstack/browse/dist/browse *)",
+      "Bash($HOME/.claude/skills/gstack/browse/dist/browse *)",
       "Read(*)",
       "Write(*)",
       "Edit(*)",
@@ -58,6 +58,12 @@
             "command": "bash .claude/hooks/fleet-scan.sh",
             "timeout": 10,
             "statusMessage": "Scanning fleet for orphaned issues..."
+          },
+          {
+            "type": "command",
+            "command": "bash $HOME/.claude/harness-core/hooks/bak-sweep.sh",
+            "timeout": 20,
+            "statusMessage": "Sweeping stale backups..."
           }
         ]
       }
@@ -94,6 +100,12 @@
             "command": "bash .claude/hooks/rtk-guard.sh",
             "timeout": 5,
             "statusMessage": "RTK token-optimizing..."
+          },
+          {
+            "type": "command",
+            "command": "bash $HOME/.claude/harness-core/hooks/health-gate.sh",
+            "timeout": 50,
+            "statusMessage": "Health score check..."
           }
         ]
       }
@@ -164,6 +176,17 @@
             "type": "command",
             "command": "bash .claude/hooks/session-end-dream.sh",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/session-end-report.sh",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "bash $HOME/.claude/harness-core/hooks/context-save-auto.sh",
+            "timeout": 15,
+            "statusMessage": "Saving context snapshot..."
           }
         ]
       }
@@ -181,6 +204,12 @@
             "command": "bash .claude/hooks/intent-gate.sh",
             "timeout": 8,
             "statusMessage": "Classifying intent..."
+          },
+          {
+            "type": "command",
+            "command": "bash $HOME/.claude/harness-core/hooks/error-investigate-gate.sh",
+            "timeout": 5,
+            "statusMessage": "Error signal check..."
           }
         ]
       }

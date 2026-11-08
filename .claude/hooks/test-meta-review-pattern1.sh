@@ -1,0 +1,1 @@
+/Users/gangmini/.claude/harness-core/hooks/test-meta-review-pattern1.sh

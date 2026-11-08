@@ -1,0 +1,1 @@
+/Users/gangmini/.claude/harness-core/hooks/session-end-report.sh
