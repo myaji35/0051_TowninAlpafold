@@ -1,0 +1,44 @@
+{
+  "_schema_version": "1.0",
+  "_description": "Daily Dream 학습 증류",
+  "_last_updated": "2026-11-08T15:02:34Z",
+  "failure_patterns": [
+    {
+      "pattern": "에이전트 'agent-harness' 반복 실패",
+      "evidence_issues": [
+        "ISS-402",
+        "ISS-408"
+      ],
+      "frequency": 2,
+      "root_cause_hint": "에이전트 프롬프트 또는 이슈 스펙 점검 필요 (에이전트: agent-harness)",
+      "incident_doc_ref": null,
+      "first_seen": "2026-11-08T15:02:34Z",
+      "last_seen": "2026-11-08T15:02:34Z"
+    },
+    {
+      "pattern": "scope_dir 미명시 이슈 → 실패율 증가",
+      "evidence_issues": [
+        "ISS-402",
+        "ISS-408"
+      ],
+      "frequency": 2,
+      "root_cause_hint": "이슈 생성 시 scope_dir 필드 필수 명시 필요",
+      "incident_doc_ref": null,
+      "first_seen": "2026-11-08T15:02:34Z",
+      "last_seen": "2026-11-08T15:02:34Z"
+    },
+    {
+      "pattern": "USER_STORY 이슈가 막힘·중단으로 끝남",
+      "evidence_issues": [
+        "ISS-402",
+        "ISS-408"
+      ],
+      "frequency": 2,
+      "root_cause_hint": "착수 전 선행 조건(권한·외부 상태·의존 카드)을 먼저 확인하고, 막히면 이유를 남겨라",
+      "incident_doc_ref": null,
+      "first_seen": "2026-11-08T15:02:34Z",
+      "last_seen": "2026-11-08T15:02:34Z",
+      "issue_type": "USER_STORY"
+    }
+  ]
+}
