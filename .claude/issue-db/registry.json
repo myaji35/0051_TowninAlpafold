@@ -15634,10 +15634,10 @@
       "assign_to": "agent-harness",
       "depth": 1,
       "created_at": "2026-08-23T11:40:38.532885",
-      "updated_at": "2026-11-08T21:20:08.130312+00:00",
+      "updated_at": "2026-11-10T17:25:10.695507+00:00",
       "payload": {
         "parent": "ISS-401",
-        "blocked_reason": "대표님 결정 C(보류, 2026-11-08T21:19 재확인) 반영 — DATA_GO_KR_KEY(또는 DATA_GOV_API_KEY) 여전히 미주입(2026-11-09 재확인). 수집기는 완성·정상.",
+        "blocked_reason": "대표님 결정 C(보류, 2026-11-10T17:24 재승인) 반영 — DATA_GO_KR_KEY(또는 DATA_GOV_API_KEY) 여전히 미주입(2026-11-11 재확인). 수집기는 완성·정상.",
         "deliverable": "fetch 스크립트 + data_raw/sbiz_namyangju/*.json (반경 300/500m 업종중분류별 업소수)",
         "ac": [
           "현대디포레 좌표 반경 500m 업종별 업소수 JSON 산출",
@@ -15689,15 +15689,15 @@
           "text": "관제 자율 결정",
           "question": "대표님 계정으로 소상공인시장진흥공단 상권정보 데이터 활용신청을 지금 진행하시겠습니까?",
           "by": "대표님(헤르메스)",
-          "at": "2026-11-08T21:19:34.702Z"
+          "at": "2026-11-10T17:24:37.046Z"
         },
         "recommendation": {
           "verdict": "보류 유지(대표님 결정)",
-          "reason": "대표님 계정으로 키 발급 후 .env 에 DATA_GO_KR_KEY(또는 DATA_GOV_API_KEY) 값을 넣으면 READY 로 되돌려 즉시 수집",
+          "reason": "결정 C(보류)를 승인하면 카드가 READY로 돌아와 공장이 매번 확인만 하고 되돌립니다. 키 발급 후 .env 에 DATA_GO_KR_KEY(또는 DATA_GOV_API_KEY) 값을 넣고 결정을 A로 바꾸면 즉시 수집합니다",
           "risk": "낮음 — 코드 변경 없음",
           "effort": "키 주입 후 5분",
           "by": "factory-runner",
-          "at": "2026-11-08T21:20:08.130312+00:00"
+          "at": "2026-11-10T17:25:10.695507+00:00"
         },
         "decisions": [
           {
@@ -15711,16 +15711,22 @@
             "at": "2026-11-08T21:19:34.702Z",
             "by": "대표님(헤르메스)",
             "note": "관제 자율 결정"
+          },
+          {
+            "action": "decide",
+            "at": "2026-11-10T17:24:37.046Z",
+            "by": "대표님(헤르메스)",
+            "note": "관제 자율 결정"
           }
         ],
-        "approved_at": "2026-11-08T21:19:34.702Z",
+        "approved_at": "2026-11-10T17:24:37.046Z",
         "approved_by": "대표님(헤르메스)",
         "factory_check": {
-          "at": "2026-11-08T21:20:08.130312+00:00",
+          "at": "2026-11-10T17:25:10.695507+00:00",
           "by": "factory-runner",
           "cmd": "python3 scripts/fetch_sbiz.py --lon 127.2 --lat 37.6 --out <tmp>/sbiz.json",
           "output": "키 부재 명시 에러 / exit=1 / 산출 파일 0개",
-          "note": "결정 C(보류) 재승인 — 구현할 코드 없음. 키 주입 전까지 재착수 불필요"
+          "note": "결정 C(보류) 3회째 재승인 — 구현할 코드 없음. 키 주입 전까지 재착수 불필요"
         }
       }
     },
@@ -15905,7 +15911,7 @@
         },
         "check_mode": "ux-review"
       },
-      "last_dispatched_at": "2026-11-09T00:02:33"
+      "last_dispatched_at": "2026-11-09T06:21:13"
     },
     {
       "id": "ISS-407",
@@ -15955,12 +15961,12 @@
       "assign_to": "agent-harness",
       "depth": 1,
       "created_at": "2026-08-23T11:48:20.787968",
-      "updated_at": "2026-11-08T21:20:08.130312+00:00",
+      "updated_at": "2026-11-10T17:25:10.695507+00:00",
       "payload": {
         "parent": "ISS-401",
         "axis": "A_배후수요",
         "origin": "대표님 의견 2026-08-23 — 주거형태·인력구성 분석 필요",
-        "blocked_reason": "대표님 결정 C(보류, 2026-11-08T21:19 재확인) 반영 — SGIS_CONSUMER_KEY·SGIS_CONSUMER_SECRET 여전히 미주입(2026-11-09 재확인). 수집기는 완성·정상.",
+        "blocked_reason": "대표님 결정 C(보류, 2026-11-10T17:24 재승인) 반영 — SGIS_CONSUMER_KEY·SGIS_CONSUMER_SECRET 여전히 미주입(2026-11-11 재확인). 수집기는 완성·정상.",
         "deliverable": "SGIS fetch 스크립트 + data_raw/sgis_<지역>/*.json",
         "ac": [
           "반경 내 주거형태 비중(아파트/오피스텔/단독/빌라) 수집",
@@ -16010,15 +16016,15 @@
           "text": "관제 자율 결정",
           "question": "대표님 계정으로 통계청 SGIS 데이터 이용 키를 지금 발급받으시겠습니까?",
           "by": "대표님(헤르메스)",
-          "at": "2026-11-08T21:19:37.041Z"
+          "at": "2026-11-10T17:24:39.417Z"
         },
         "recommendation": {
           "verdict": "보류 유지(대표님 결정)",
-          "reason": "대표님 계정으로 키 발급 후 .env 에 SGIS_CONSUMER_KEY·SGIS_CONSUMER_SECRET 값을 넣으면 READY 로 되돌려 즉시 수집",
+          "reason": "결정 C(보류)를 승인하면 카드가 READY로 돌아와 공장이 매번 확인만 하고 되돌립니다. 키 발급 후 .env 에 SGIS_CONSUMER_KEY·SGIS_CONSUMER_SECRET 값을 넣고 결정을 A로 바꾸면 즉시 수집합니다",
           "risk": "낮음 — 코드 변경 없음",
           "effort": "키 주입 후 5분",
           "by": "factory-runner",
-          "at": "2026-11-08T21:20:08.130312+00:00"
+          "at": "2026-11-10T17:25:10.695507+00:00"
         },
         "decisions": [
           {
@@ -16032,16 +16038,22 @@
             "at": "2026-11-08T21:19:37.041Z",
             "by": "대표님(헤르메스)",
             "note": "관제 자율 결정"
+          },
+          {
+            "action": "decide",
+            "at": "2026-11-10T17:24:39.417Z",
+            "by": "대표님(헤르메스)",
+            "note": "관제 자율 결정"
           }
         ],
-        "approved_at": "2026-11-08T21:19:37.041Z",
+        "approved_at": "2026-11-10T17:24:39.417Z",
         "approved_by": "대표님(헤르메스)",
         "factory_check": {
-          "at": "2026-11-08T21:20:08.130312+00:00",
+          "at": "2026-11-10T17:25:10.695507+00:00",
           "by": "factory-runner",
           "cmd": "python3 scripts/fetch_sgis.py --adm-cd 31130 --out <tmp>/sgis.json",
           "output": "키 부재 명시 에러 / exit=1 / 산출 파일 0개",
-          "note": "결정 C(보류) 재승인 — 구현할 코드 없음. 키 주입 전까지 재착수 불필요"
+          "note": "결정 C(보류) 3회째 재승인 — 구현할 코드 없음. 키 주입 전까지 재착수 불필요"
         }
       }
     },
@@ -19219,7 +19231,7 @@
     "issues": []
   },
   "rewake_state": {
-    "ISS-406:READY": 8,
+    "ISS-406:READY": 9,
     "ISS-407:READY": 6
   }
 }
