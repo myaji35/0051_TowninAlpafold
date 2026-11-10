@@ -15634,10 +15634,10 @@
       "assign_to": "agent-harness",
       "depth": 1,
       "created_at": "2026-08-23T11:40:38.532885",
-      "updated_at": "2026-11-10T17:25:10.695507+00:00",
+      "updated_at": "2026-11-10T19:37:25.144598+00:00",
       "payload": {
         "parent": "ISS-401",
-        "blocked_reason": "대표님 결정 C(보류, 2026-11-10T17:24 재승인) 반영 — DATA_GO_KR_KEY(또는 DATA_GOV_API_KEY) 여전히 미주입(2026-11-11 재확인). 수집기는 완성·정상.",
+        "blocked_reason": "대표님 결정 C(보류, 2026-11-10T19:36 4회째 재승인) 반영 — DATA_GO_KR_KEY(또는 DATA_GOV_API_KEY) 여전히 미주입(2026-11-11 재확인: 환경변수·.env 모두 없음). 수집기는 완성·정상.",
         "deliverable": "fetch 스크립트 + data_raw/sbiz_namyangju/*.json (반경 300/500m 업종중분류별 업소수)",
         "ac": [
           "현대디포레 좌표 반경 500m 업종별 업소수 JSON 산출",
@@ -15689,15 +15689,15 @@
           "text": "관제 자율 결정",
           "question": "대표님 계정으로 소상공인시장진흥공단 상권정보 데이터 활용신청을 지금 진행하시겠습니까?",
           "by": "대표님(헤르메스)",
-          "at": "2026-11-10T17:24:37.046Z"
+          "at": "2026-11-10T19:36:52.250Z"
         },
         "recommendation": {
           "verdict": "보류 유지(대표님 결정)",
-          "reason": "결정 C(보류)를 승인하면 카드가 READY로 돌아와 공장이 매번 확인만 하고 되돌립니다. 키 발급 후 .env 에 DATA_GO_KR_KEY(또는 DATA_GOV_API_KEY) 값을 넣고 결정을 A로 바꾸면 즉시 수집합니다",
+          "reason": "결정 C(보류)를 승인하면 카드가 READY로 돌아와 공장이 확인만 하고 되돌리는 일이 반복됩니다(4회째). 키 발급 후 .env 에 DATA_GO_KR_KEY(또는 DATA_GOV_API_KEY) 값을 넣고 결정을 A로 바꾸면 즉시 수집합니다",
           "risk": "낮음 — 코드 변경 없음",
           "effort": "키 주입 후 5분",
           "by": "factory-runner",
-          "at": "2026-11-10T17:25:10.695507+00:00"
+          "at": "2026-11-10T19:37:25.144598+00:00"
         },
         "decisions": [
           {
@@ -15717,16 +15717,22 @@
             "at": "2026-11-10T17:24:37.046Z",
             "by": "대표님(헤르메스)",
             "note": "관제 자율 결정"
+          },
+          {
+            "action": "decide",
+            "at": "2026-11-10T19:36:52.250Z",
+            "by": "대표님(헤르메스)",
+            "note": "관제 자율 결정"
           }
         ],
-        "approved_at": "2026-11-10T17:24:37.046Z",
+        "approved_at": "2026-11-10T19:36:52.250Z",
         "approved_by": "대표님(헤르메스)",
         "factory_check": {
-          "at": "2026-11-10T17:25:10.695507+00:00",
+          "at": "2026-11-10T19:37:25.144598+00:00",
           "by": "factory-runner",
           "cmd": "python3 scripts/fetch_sbiz.py --lon 127.2 --lat 37.6 --out <tmp>/sbiz.json",
           "output": "키 부재 명시 에러 / exit=1 / 산출 파일 0개",
-          "note": "결정 C(보류) 3회째 재승인 — 구현할 코드 없음. 키 주입 전까지 재착수 불필요"
+          "note": "결정 C(보류) 4회째 재승인 — 구현할 코드 없음. 키 주입 전까지 재착수 불필요"
         }
       }
     },
@@ -15911,7 +15917,7 @@
         },
         "check_mode": "ux-review"
       },
-      "last_dispatched_at": "2026-11-09T06:21:13"
+      "last_dispatched_at": "2026-11-11T02:25:30"
     },
     {
       "id": "ISS-407",
@@ -15961,12 +15967,12 @@
       "assign_to": "agent-harness",
       "depth": 1,
       "created_at": "2026-08-23T11:48:20.787968",
-      "updated_at": "2026-11-10T17:25:10.695507+00:00",
+      "updated_at": "2026-11-10T19:37:25.144598+00:00",
       "payload": {
         "parent": "ISS-401",
         "axis": "A_배후수요",
         "origin": "대표님 의견 2026-08-23 — 주거형태·인력구성 분석 필요",
-        "blocked_reason": "대표님 결정 C(보류, 2026-11-10T17:24 재승인) 반영 — SGIS_CONSUMER_KEY·SGIS_CONSUMER_SECRET 여전히 미주입(2026-11-11 재확인). 수집기는 완성·정상.",
+        "blocked_reason": "대표님 결정 C(보류, 2026-11-10T19:36 4회째 재승인) 반영 — SGIS_CONSUMER_KEY·SGIS_CONSUMER_SECRET 여전히 미주입(2026-11-11 재확인: 환경변수·.env 모두 없음). 수집기는 완성·정상.",
         "deliverable": "SGIS fetch 스크립트 + data_raw/sgis_<지역>/*.json",
         "ac": [
           "반경 내 주거형태 비중(아파트/오피스텔/단독/빌라) 수집",
@@ -16016,15 +16022,15 @@
           "text": "관제 자율 결정",
           "question": "대표님 계정으로 통계청 SGIS 데이터 이용 키를 지금 발급받으시겠습니까?",
           "by": "대표님(헤르메스)",
-          "at": "2026-11-10T17:24:39.417Z"
+          "at": "2026-11-10T19:36:54.708Z"
         },
         "recommendation": {
           "verdict": "보류 유지(대표님 결정)",
-          "reason": "결정 C(보류)를 승인하면 카드가 READY로 돌아와 공장이 매번 확인만 하고 되돌립니다. 키 발급 후 .env 에 SGIS_CONSUMER_KEY·SGIS_CONSUMER_SECRET 값을 넣고 결정을 A로 바꾸면 즉시 수집합니다",
+          "reason": "결정 C(보류)를 승인하면 카드가 READY로 돌아와 공장이 확인만 하고 되돌리는 일이 반복됩니다(4회째). 키 발급 후 .env 에 SGIS_CONSUMER_KEY·SGIS_CONSUMER_SECRET 값을 넣고 결정을 A로 바꾸면 즉시 수집합니다",
           "risk": "낮음 — 코드 변경 없음",
           "effort": "키 주입 후 5분",
           "by": "factory-runner",
-          "at": "2026-11-10T17:25:10.695507+00:00"
+          "at": "2026-11-10T19:37:25.144598+00:00"
         },
         "decisions": [
           {
@@ -16044,16 +16050,22 @@
             "at": "2026-11-10T17:24:39.417Z",
             "by": "대표님(헤르메스)",
             "note": "관제 자율 결정"
+          },
+          {
+            "action": "decide",
+            "at": "2026-11-10T19:36:54.708Z",
+            "by": "대표님(헤르메스)",
+            "note": "관제 자율 결정"
           }
         ],
-        "approved_at": "2026-11-10T17:24:39.417Z",
+        "approved_at": "2026-11-10T19:36:54.708Z",
         "approved_by": "대표님(헤르메스)",
         "factory_check": {
-          "at": "2026-11-10T17:25:10.695507+00:00",
+          "at": "2026-11-10T19:37:25.144598+00:00",
           "by": "factory-runner",
           "cmd": "python3 scripts/fetch_sgis.py --adm-cd 31130 --out <tmp>/sgis.json",
           "output": "키 부재 명시 에러 / exit=1 / 산출 파일 0개",
-          "note": "결정 C(보류) 3회째 재승인 — 구현할 코드 없음. 키 주입 전까지 재착수 불필요"
+          "note": "결정 C(보류) 4회째 재승인 — 구현할 코드 없음. 키 주입 전까지 재착수 불필요"
         }
       }
     },
@@ -17801,201 +17813,7 @@
     "on_learn": []
   },
   "knowledge": {
-    "success_patterns": [
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-010 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-03T14:40:54.242895"
-      },
-      {
-        "pattern": "generate_code_3_fork_normal",
-        "context": "GENERATE_CODE → LINT + TESTS + DOMAIN_ANALYZE (의도된 다종 파생)",
-        "frequency": 1,
-        "discovered_at": "2026-05-03T05:52:15.945607Z",
-        "note": "meta-review가 핑퐁으로 오탐했지만 정상 파이프라인 동작"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-078 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T13:44:31.271198"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-096 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T14:43:56.308634"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-101 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T14:51:47.918096"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-105 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T15:02:17.363059"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-108 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T15:03:25.023575"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-113 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T15:17:49.120102"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-118 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T15:32:52.238092"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-118 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T15:37:52.396471"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-125 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T15:40:37.429008"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-130 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T15:50:23.980339"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-136 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T15:57:24.430349"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-142 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T16:14:45.513087"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-151 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T17:24:48.679270"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-160 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T20:32:24.602263"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-163 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T20:37:46.016912"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-167 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T21:32:44.680183"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-170 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T21:36:53.482140"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-176 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T21:55:23.181801"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-179 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T21:57:34.515521"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-182 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T22:04:01.226462"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-188 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-04T22:08:42.212804"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-206 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-11T11:25:44.099816"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-210 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-05-11T11:44:46.509486"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-230 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-06-24T09:48:31.470117"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-235 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-06-24T09:59:33.775056"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-238 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-06-24T10:05:48.656079"
-      },
-      {
-        "pattern": "sensor_clean",
-        "context": "ISS-251 lint/type clean",
-        "frequency": 1,
-        "discovered_at": "2026-07-14T20:39:08.732086"
-      },
-      {
-        "pattern": "biz_coverage_100",
-        "context": "TESTAC1 full scenario coverage",
-        "frequency": 1,
-        "discovered_at": "2026-07-20T18:03:33.827635"
-      },
-      {
-        "pattern": "score_95",
-        "context": "ISS-285 chain",
-        "frequency": 1,
-        "discovered_at": "2026-07-22T11:28:41.222205"
-      },
-      {
-        "pattern": "full_pipeline_success",
-        "context": "ISS-286 deploy completed",
-        "frequency": 1,
-        "discovered_at": "2026-07-22T11:28:49.633887"
-      }
-    ],
+    "success_patterns": [],
     "failure_patterns": [
       {
         "pattern": "에이전트 'agent-harness' 반복 실패",
@@ -18007,7 +17825,7 @@
         "root_cause_hint": "에이전트 프롬프트 또는 이슈 스펙 점검 필요 (에이전트: agent-harness)",
         "incident_doc_ref": null,
         "first_seen": "2026-11-08T15:02:34Z",
-        "last_seen": "2026-11-08T15:02:34Z"
+        "last_seen": "2026-11-10T17:25:31Z"
       },
       {
         "pattern": "scope_dir 미명시 이슈 → 실패율 증가",
@@ -18019,7 +17837,7 @@
         "root_cause_hint": "이슈 생성 시 scope_dir 필드 필수 명시 필요",
         "incident_doc_ref": null,
         "first_seen": "2026-11-08T15:02:34Z",
-        "last_seen": "2026-11-08T15:02:34Z"
+        "last_seen": "2026-11-10T17:25:31Z"
       },
       {
         "pattern": "USER_STORY 이슈가 막힘·중단으로 끝남",
@@ -18031,7 +17849,7 @@
         "root_cause_hint": "착수 전 선행 조건(권한·외부 상태·의존 카드)을 먼저 확인하고, 막히면 이유를 남겨라",
         "incident_doc_ref": null,
         "first_seen": "2026-11-08T15:02:34Z",
-        "last_seen": "2026-11-08T15:02:34Z",
+        "last_seen": "2026-11-10T17:25:31Z",
         "issue_type": "USER_STORY"
       }
     ],
@@ -19213,7 +19031,7 @@
     "count": 1
   },
   "issue_budget": {
-    "date": "2026-11-09",
+    "date": "2026-11-11",
     "created_today": 0
   },
   "updated_at": "2026-07-22T02:32:16.558Z",
@@ -19231,7 +19049,7 @@
     "issues": []
   },
   "rewake_state": {
-    "ISS-406:READY": 9,
+    "ISS-406:READY": 10,
     "ISS-407:READY": 6
   }
 }
