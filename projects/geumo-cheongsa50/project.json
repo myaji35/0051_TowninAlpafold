@@ -1,0 +1,61 @@
+{
+  "project_id": "geumo-cheongsa50",
+  "name": "금오동 청사로 50",
+  "address": "경기도 의정부시 청사로 50 (금오동)",
+  "location": null,
+  "observed_vacancy": {
+    "units_file": "units.json",
+    "stores_file": "data_raw/vacancy/runs/2026-11-24-geumo-all/1093117714/stores.json",
+    "fetched_at": "2026-11-24T13:27:06.278328+09:00",
+    "sources": [
+      "건축HUB 건축물대장",
+      "소상공인 상가정보"
+    ],
+    "unit_source": "data_raw/vacancy/runs/2026-11-24-geumo-all/1093117714/units.json",
+    "vacancy_source": "data_raw/vacancy/runs/2026-11-24-geumo-all/1093117714/vacancy.json",
+    "store_categories": {
+      "카페": [
+        "카페"
+      ],
+      "음식점": [
+        "백반/한정식",
+        "한식 일반 음식점",
+        "중국집",
+        "일식 음식점",
+        "서양식 음식점",
+        "분식"
+      ],
+      "편의점": [
+        "편의점"
+      ],
+      "세탁": [
+        "세탁소"
+      ],
+      "의원": [
+        "일반의원",
+        "치과의원",
+        "신경/정신과 의원",
+        "내과/소아과 의원"
+      ],
+      "약국": [
+        "약국"
+      ],
+      "학원": [
+        "입시·교과학원",
+        "음악학원"
+      ],
+      "헬스": [
+        "헬스장"
+      ],
+      "미용": [
+        "미용실",
+        "피부 관리실",
+        "네일숍"
+      ],
+      "펫": [
+        "애완동물 용품 소매업",
+        "반려동물 미용실"
+      ]
+    }
+  }
+}

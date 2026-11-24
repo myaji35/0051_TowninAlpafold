@@ -169,7 +169,7 @@ def source_record(axis, document, path):
     }
 
 
-def summarize(results):
+def summarize(results, measured=False):
     judgments = {}
     judgment_variants = {}
     for result in results:
@@ -196,7 +196,7 @@ def summarize(results):
         "opportunity_categories": opportunities,
         "trap_categories": traps,
         "saturated_categories": saturated,
-        "note": (
+        "note": ("배후수요가 없어 수요와 공급을 교차 판정할 수 없습니다." if measured else
             "목업 가정상 세탁·펫은 공급 공백 후보이며, 포화 업종은 추가 입점보다 차별화 또는 "
             "대체 구성을 우선 검토해야 한다. 이는 현장 조사 결과가 아닌 상권활성화 시나리오다."
         ),
@@ -210,6 +210,22 @@ def parse_args():
     return parser.parse_args()
 
 
+def observed_supply(observed):
+    stores_path = ROOT / observed["stores_file"]
+    stores = load_json(stores_path)
+    vacancy = load_json(ROOT / observed["vacancy_source"])
+    index = load_json(stores_path.parent.parent / "index.json")
+    if not isinstance(stores, list) or not isinstance(vacancy, dict) or not isinstance(index, dict):
+        return None
+    building = next((row for row in index.get("buildings", [])
+                     if str(row.get("mgmBldrgstPk")) == stores_path.parent.name), None)
+    if building is None or building.get("errors") or vacancy.get("errors") or index.get("errors"):
+        return None
+    distribution = Counter(row["indsSclsNm"] for row in stores if row.get("indsSclsNm"))
+    return {category: sum(distribution[label] for label in labels)
+            for category, labels in observed["store_categories"].items()}
+
+
 def main():
     args = parse_args()
     project_path = args.project if args.project.is_absolute() else ROOT / args.project
@@ -218,27 +234,41 @@ def main():
     if project is None:
         raise FileNotFoundError(f"프로젝트 파일 없음: {project_path}")
 
-    documents = {axis: load_json(path) for axis, path in MOCKUP_FILES.items()}
-    context = {
-        "demand": unpack_mockup(documents["demand_fit"], "value"),
-        "supply": unpack_mockup(documents["supply_gap"], "count"),
-        "trend": unpack_mockup(documents["trend"], "value"),
-    }
-    vacant = [unit for unit in project.get("units", []) if unit.get("status") == "vacant"]
+    observed = project.get("observed_vacancy")
+    measured = observed is not None
+    if measured:
+        vacant = load_json(project_path.parent / observed["units_file"])
+        if not isinstance(vacant, list):
+            raise ValueError("실측 호실 목록이 누락됐습니다.")
+        supply = observed_supply(observed)
+        context = {"demand": None, "supply": supply, "trend": None}
+        axis_sources = {axis: {"type": "missing"} for axis in
+                        ("demand_fit", "supply_gap", "building_synergy", "trend")}
+        if supply is not None:
+            axis_sources["supply_gap"] = {
+                "type": "real", "file": observed["stores_file"],
+                "basis": "소상공인 상가정보의 건물 내 업종 분포",
+            }
+        real_axes = [axis for axis, source in axis_sources.items() if source["type"] == "real"]
+        available_axes = real_axes
+    else:
+        documents = {axis: load_json(path) for axis, path in MOCKUP_FILES.items()}
+        context = {
+            "demand": unpack_mockup(documents["demand_fit"], "value"),
+            "supply": unpack_mockup(documents["supply_gap"], "count"),
+            "trend": unpack_mockup(documents["trend"], "value"),
+        }
+        vacant = [unit for unit in project.get("units", []) if unit.get("status") == "vacant"]
+        axis_sources = {axis: source_record(axis, documents[axis], path)
+                        for axis, path in MOCKUP_FILES.items()}
+        axis_sources["building_synergy"] = {
+            "type": "real", "source": "project.json units", "marker": None, "badge": "[실데이터]"
+        }
+        axis_sources["trend"] = axis_sources.pop("trend")
+        real_axes = ["building_synergy"] if isinstance(project.get("existing_tenants"), list) else []
+        available_axes = real_axes + [axis for axis, doc in documents.items() if doc is not None]
     js_output = run_matcher(project, vacant, context)
     weights = js_output["weights"]
-
-    axis_sources = {
-        axis: source_record(axis, documents[axis], MOCKUP_FILES[axis])
-        for axis in ("demand_fit", "supply_gap")
-    }
-    axis_sources["building_synergy"] = {
-        "type": "real", "source": "project.json units", "marker": None, "badge": "[실데이터]"
-    }
-    axis_sources["trend"] = source_record("trend", documents["trend"], MOCKUP_FILES["trend"])
-
-    real_axes = ["building_synergy"] if isinstance(project.get("existing_tenants"), list) else []
-    available_axes = real_axes + [axis for axis, doc in documents.items() if doc is not None]
     confidence_real = round(sum(weights[axis] for axis in real_axes), 2)
     confidence_with_mockup = round(sum(weights[axis] for axis in set(available_axes)), 2)
 
@@ -247,7 +277,22 @@ def main():
     for matched in js_output["results"]:
         unit = by_id.get(matched.get("unit_id"), {})
         for item in matched["ranked"]:
-            item["axis_detail"] = axis_detail_for(item["category"], project, documents)
+            if measured:
+                item["axis_detail"] = {
+                    axis: {"input": None, "input_label": "데이터 없음", "source_type": "missing"}
+                    for axis in axis_sources
+                }
+                count = (context["supply"] or {}).get(item["category"])
+                if count is not None:
+                    item["axis_detail"]["supply_gap"] = {
+                        "input": count, "input_label": f"건물 내 대응 업소 {count}곳",
+                        "basis": axis_sources["supply_gap"]["basis"], "source_type": "real",
+                    }
+                    for driver in item["top_drivers"]:
+                        if driver["text"] == "인근 공급 공백":
+                            driver["text"] = "건물 내 공급 분포"
+            else:
+                item["axis_detail"] = axis_detail_for(item["category"], project, documents)
         counts = Counter(item.get("cross_judgment") for item in matched["ranked"])
         units.append({
             "unit_id": matched.get("unit_id"),
@@ -257,29 +302,47 @@ def main():
             "excluded": matched["excluded"],
             "cross_judgment_counts": dict(counts),
         })
+        if measured:
+            units[-1].update({field: unit.get(field) for field in ("purpose", "floor_status", "vacancy_status")})
 
     result = {
         "project": {key: project.get(key) for key in ("name", "address", "location")},
         "axis_sources": axis_sources,
         "confidence_real": confidence_real,
-        "confidence_with_mockup": confidence_with_mockup,
         "score_formula": "score = round(clamp01((raw+1)/2)*100)",
         "units": units,
-        "activation_summary": summarize(js_output["results"]),
+        "activation_summary": summarize(js_output["results"], measured=measured),
         "generated_at": datetime.now(timezone.utc).astimezone().isoformat(),
-        "disclaimer": (
+    }
+    if measured:
+        result.update({
+            "units_are_sample": False,
+            "fetched_at": observed["fetched_at"],
+            "sources": observed["sources"],
+            "disclaimer": (
+                "후보 층의 실제 등재 호실입니다. 개별 호실의 공실 여부는 확인되지 않았습니다. "
+                "추천은 건물 내 업종 분포와 확인 가능한 층·면적 조건을 바탕으로 한 검토 순서입니다."
+            ),
+        })
+    else:
+        result["confidence_with_mockup"] = confidence_with_mockup
+        result["disclaimer"] = (
             "A/B/D축은 목업 가정치이며 실데이터가 아니다. 현대디포레 정확 소재지와 현장 상권 "
             "데이터 확인 후 교체해야 하며, 목업은 confidence_real을 높이지 않는다."
-        ),
-    }
+        )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", encoding="utf-8") as handle:
         json.dump(result, handle, ensure_ascii=False, indent=2)
         handle.write("\n")
 
-    print(f"프로젝트: {project.get('name')} / 공실 {len(units)}개")
-    print("경고: A축 배후수요, B축 공급포화, D축 업종추세는 모두 [목업] 가정치입니다.")
-    print(f"신뢰도: 실데이터만 {confidence_real:.2f} / 목업 포함 {confidence_with_mockup:.2f}")
+    unit_label = "후보 층 실측 호실" if measured else "공실"
+    print(f"프로젝트: {project.get('name')} / {unit_label} {len(units)}개")
+    if measured:
+        print("데이터 없음: " + ", ".join(axis for axis, source in axis_sources.items() if source["type"] == "missing"))
+        print(f"추천 산출 호실: {sum(bool(unit['ranked']) for unit in units)}개")
+    else:
+        print("경고: A축 배후수요, B축 공급포화, D축 업종추세는 모두 [목업] 가정치입니다.")
+        print(f"신뢰도: 실데이터만 {confidence_real:.2f} / 목업 포함 {confidence_with_mockup:.2f}")
     for unit in units:
         top = ", ".join(f"{item['category']}({item['score']})" for item in unit["ranked"][:3])
         print(f"- {unit['unit_id']}호 ({unit['floor']}층, {unit['area_m2']}㎡) Top3: {top or '추천 없음'}")
