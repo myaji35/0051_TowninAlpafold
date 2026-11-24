@@ -397,7 +397,9 @@ fetch(measuredProject?'projects/geumo-cheongsa50/scenario_result.json':'scenario
  return r.json();
 }).then(d=>{
  const p=d.project;
- document.getElementById('pname').textContent=p.name+' — 상권활성화 프로젝트';
+ const title=p.name+' — 상권활성화 프로젝트';
+ document.getElementById('pname').textContent=title;
+ document.title=title;
  document.getElementById('paddr').textContent=p.address+(p.location&&p.location.refined_address?' · '+p.location.refined_address:'');
  const mocks=Object.entries(d.axis_sources).filter(([k,v])=>v.type==='mockup').map(([k])=>AXLAB[k]);
  const sampleUnits = d.units_are_sample!==false;

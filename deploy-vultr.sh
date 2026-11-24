@@ -14,7 +14,7 @@
 set -euo pipefail
 
 IP="${VULTR_IP:-158.247.235.31}"
-KEY="${VULTR_SSH_KEY:-$HOME/.ssh/id_rsa}"
+KEY="${VULTR_SSH_KEY:-$HOME/.ssh/id_ed25519_vultr}"
 DOMAIN="towninalpafold.${IP}.nip.io"
 WEBROOT="/var/www/towninalpafold"
 APIROOT="/opt/towninalpafold"
@@ -24,11 +24,14 @@ CMD="${1:-deploy}"
 stage() {
   rm -rf _site && mkdir -p _site
   cp index.html app.js manual.html _site/
+  for f in project_view.html scenario_result.json; do
+    if [ -f "$f" ]; then cp "$f" _site/; fi
+  done
   [ -f report_v07_alpha.html ] && cp report_v07_alpha.html _site/
   for j in simula_data_real.json simula_data.json forecasts.json causal.json tree_model.json; do
     [ -f "$j" ] && cp "$j" _site/ || true
   done
-  for d in components css utils viz docs screenshots data_raw reports; do [ -d "$d" ] && cp -r "$d" "_site/$d" || true; done
+  for d in components css utils viz docs screenshots data_raw reports projects; do [ -d "$d" ] && cp -r "$d" "_site/$d" || true; done
   # 사이드바/브랜드가 fetch하는 메타 (categories.json 등) — data_raw에 포함됨
   # brand-dna.json (디자인 토큰만, 민감정보 없음) — 사이드바가 fetch
   if [ -f .claude/brand-dna.json ]; then mkdir -p _site/.claude && cp .claude/brand-dna.json _site/.claude/; fi
