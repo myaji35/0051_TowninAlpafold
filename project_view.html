@@ -72,6 +72,30 @@ td{padding:5px 4px;border-bottom:1px solid #f0f2f4;vertical-align:top}
 .sbox .t{font-size:11px;font-weight:700;margin-bottom:5px}
 .sbox .v{font-size:14px;font-weight:700}
 .note{font-size:12px;color:var(--mut);line-height:1.7;margin-top:10px}
+.vacancy-building{margin-top:12px}
+.vacancy-building h3{font-size:15px;margin:0}
+.vacancy-building p{margin:5px 0 10px}
+.vacancy-floor{display:grid;grid-template-columns:5rem minmax(0,1fr);gap:8px;border-top:1px solid var(--line);padding:8px 0}
+.vacancy-floor h4{font-size:12px;margin:4px 0}
+.vacancy-floor-detail{grid-column:2;font-size:12px}
+.vacancy-floor-detail meter{display:block;width:min(100%,16rem);margin:5px 0}
+.vacancy-uncertainty-mark{margin-left:4px;color:var(--mock);font-weight:700;text-decoration:none}
+.vacancy-units{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,7rem),1fr));gap:6px}
+.vacancy-unit{border-radius:6px;padding:6px 8px;font-size:12px;overflow-wrap:anywhere}
+.vacancy-unit strong,.vacancy-unit span{display:block}
+.vacancy-unit span{font-size:11px}
+.vacancy-unit .vacancy-status-short{display:none}
+@media(max-width:480px){
+ #vacancy-section{margin-inline:-18px;padding:8px 4px}
+ .vacancy-building{padding:8px 3px}
+ .vacancy-floor{grid-template-columns:minmax(0,1fr);gap:4px}
+ .vacancy-floor-detail{grid-column:1}
+ .vacancy-units{grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:2px}
+ .vacancy-unit{padding:3px 4px;font-size:11px;line-height:1.25}
+ .vacancy-unit span{font-size:10px}
+ .vacancy-unit .vacancy-status-full{display:none}
+ .vacancy-unit .vacancy-status-short{display:block}
+}
 </style></head><body><div class="wrap">
 <h1 id="pname">—</h1>
 <div class="sub" id="paddr">—</div>
@@ -92,6 +116,11 @@ td{padding:5px 4px;border-bottom:1px solid #f0f2f4;vertical-align:top}
 </div>
 
 <div class="card"><h2>공실 호실별 추천</h2><div class="units" id="units"></div></div>
+<section class="card" id="vacancy-section" aria-labelledby="vacancy-heading">
+<h2 id="vacancy-heading">공실 후보(호실)</h2>
+<div class="note" id="vacancy-source">출처 · 건축HUB 건축물대장, 소상공인 상가정보</div>
+<div id="vacancy-results" aria-live="polite">조회 중</div>
+</section>
 </div>
 <script src="viz/plugins/supply-demand-quadrant.js"></script>
 <script>
@@ -100,6 +129,117 @@ const AXLAB={demand_fit:'A. 배후 수요',supply_gap:'B. 공급 포화',buildin
 const AXW={demand_fit:0.32,supply_gap:0.28,building_synergy:0.22,trend:0.18};
 const AXSHORT={demand_fit:'배후 수요',supply_gap:'공급 공백',building_synergy:'건물 내부',trend:'업종 추세'};
 const SOURCE_BADGE={real:['t-real','실데이터'],mockup:['t-mock','목업'],missing:['t-missing','데이터없음']};
+async function loadVacancy(){
+ const base='data_raw/vacancy/';
+ const root=document.getElementById('vacancy-results');
+ const source=document.getElementById('vacancy-source');
+ const statuses={
+  occupied:['t-real','점유 (호 일치)'],
+  occupied_floor:['t-real','점유 추정 (층 기준)'],
+  vacant_candidate:['t-mock','공실 후보'],
+  unknown:['t-missing','확인 불가']
+ };
+ const floorStatuses={
+  occupied_full:['t-real','전체 점유 추정'],
+  vacant_candidate_floor:['t-mock','공실 후보 층'],
+  partial:['t-mock','일부 점유 추정'],
+  unknown:['t-missing','확인 불가']
+ };
+ const el=(tag,label,classes)=>{
+  const node=document.createElement(tag);
+  if(label) node.textContent=label;
+  if(classes) node.className=classes;
+  return node;
+ };
+ const read=async path=>{
+  const response=await fetch(base+path);
+  if(!response.ok) throw new Error('공실 데이터 조회 실패');
+  return response.json();
+ };
+ try{
+  const index=await read('index.json');
+  if(index.fetched_at) source.textContent+=' · 기준일 '+index.fetched_at.slice(0,10);
+  if(!index.buildings?.length){
+   root.textContent='산출 불가';
+   return;
+  }
+  const cards=await Promise.all(index.buildings.map(async building=>{
+   const card=el('article',null,'u vacancy-building');
+   card.append(el('h3',building.name||building.address||building.mgmBldrgstPk));
+   if(building.name&&building.address) card.append(el('p',building.address,'note'));
+   try{
+    const data=await read(encodeURIComponent(building.mgmBldrgstPk)+'/vacancy.json');
+    if(!data.units?.length) throw new Error('호실 데이터 없음');
+    const estimate=building.est_vacant_units===null?'공실 추정 산출 불가':
+     '추정 공실 최대 '+building.est_vacant_units+'호(층 기준)';
+    card.append(el('p','상가 호실 '+building.commercial_units+' · 영업 업소 '+building.stores_total+' · '+estimate));
+    if(building.stores_without_floor>0){
+     card.append(el('p','층 정보 없는 업소 '+building.stores_without_floor+'곳 때문에 층별 추정에 불확실성이 있습니다.','note vacancy-uncertainty'));
+    }
+    card.append(el('p','주거·비상가 제외 '+building.excluded_units,'note'));
+    for(const limitation of data.limitations) card.append(el('p',limitation,'note'));
+    const floorData=new Map(data.floors.map(floor=>[floor.floor,floor]));
+    const floors=new Map();
+    for(const unit of data.units){
+     if(unit.status==='excluded_non_commercial') continue;
+     const floor=Number.isInteger(unit.floor)?unit.floor:null;
+     if(!floors.has(floor)) floors.set(floor,[]);
+     floors.get(floor).push(unit);
+    }
+    const order=[...floors.keys()].sort((a,b)=>(b??-Infinity)-(a??-Infinity));
+    for(const floor of order){
+     const label=floor===null?'층 확인 불가':(floor<0?'지하 '+Math.abs(floor):floor)+'층';
+     const row=el('div',null,'vacancy-floor');
+     const grid=el('div',null,'vacancy-units');
+     const rooms=floors.get(floor).sort((a,b)=>(a.ho||'').localeCompare(b.ho||'','ko',{numeric:true}));
+     for(const unit of rooms){
+      const [color,status]=statuses[unit.status]||statuses.unknown;
+      const cell=el('div',null,'vacancy-unit '+color);
+      cell.append(el('strong',unit.ho?unit.ho+'호':'호실 번호 없음'));
+      if(unit.status==='occupied'||unit.status==='occupied_floor'){
+       const shortStatus=el('span','점유','vacancy-status-short');
+       shortStatus.title=status;
+       cell.append(el('span',status,'vacancy-status-full'),shortStatus);
+      }else{
+       cell.append(el('span',status));
+      }
+      grid.append(cell);
+     }
+     row.append(el('h4',label));
+     const details=el('div',null,'vacancy-floor-detail');
+     const counts=floorData.get(floor);
+     if(counts){
+      const [color,status]=floorStatuses[counts.status]||floorStatuses.unknown;
+      const ratio='영업 업소 '+counts.stores_on_floor+' / 상가 호실 '+counts.commercial_units;
+      const countLabel=counts.est_vacant_units===null?ratio:ratio+' · 추정 공실 최대 '+counts.est_vacant_units+'호';
+      const bar=el('meter');
+      bar.max=counts.commercial_units;
+      bar.value=Math.min(counts.stores_on_floor,counts.commercial_units);
+      bar.setAttribute('aria-label',label+' '+ratio);
+      details.append(el('span',status,'tag '+color));
+      if(counts.uncertain_due_to_unfloored_stores){
+       const marker=el('abbr','*','vacancy-uncertainty-mark');
+       marker.title='층 정보가 없는 업소가 있어 이 층의 추정치가 달라질 수 있습니다.';
+       marker.setAttribute('aria-label',marker.title);
+       details.append(marker);
+      }
+      details.append(bar,el('div',countLabel));
+     }
+     details.append(grid);
+     row.append(details);
+     card.append(row);
+    }
+   }catch{
+    card.append(el('p','산출 불가','note'));
+   }
+   return card;
+  }));
+  root.replaceChildren(...cards);
+ }catch{
+  root.textContent='산출 불가';
+ }
+}
+loadVacancy();
 function evidencePanel(x,d){
  const contributions=x.axis_contributions||{};
  const details=x.axis_detail||{};
