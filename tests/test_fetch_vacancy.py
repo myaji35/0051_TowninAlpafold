@@ -269,3 +269,98 @@ def test_archive_preserves_previous_outputs_and_collision(tmp_path):
     assert not (tmp_path / "old").exists()
     assert (tmp_path / "_excluded/old/building.json").read_text() == "_excluded/old"
     assert (tmp_path / "_excluded/old.1/building.json").read_text() == "old"
+
+
+def test_dong_summary_matches_building_sums():
+    buildings = [
+        {"commercial_units": 10, "stores_total": 7, "est_vacant_units": 3, "stores_without_floor": 2},
+        {"commercial_units": 20, "stores_total": 5, "est_vacant_units": 16, "stores_without_floor": 1},
+        {"commercial_units": 2, "stores_total": 0, "est_vacant_units": None, "stores_without_floor": 0},
+    ]
+    assert vacancy.summarize_dong(buildings) == {
+        "building_count": 3, "commercial_units": 32, "stores_total": 12,
+        "est_vacant_units_upper": 19, "stores_without_floor": 3, "unfloored_store_ratio": 0.25,
+    }
+    assert vacancy.summarize_dong([])["unfloored_store_ratio"] == 0
+
+
+def test_all_run_ranks_by_area_and_saves_only_selected_buildings(monkeypatch, tmp_path):
+    parcel = {"sigunguCd": "41150", "bjdongCd": "10900", "ji": "0", "platGbCd": "0",
+              "mainPurpsCdNm": "판매시설", "dongNm": "A동"}
+    titles = [
+        dict(parcel, mgmBldrgstPk="pending", bun="1", totArea="300", bldNm="대기", platPlc="주소 A"),
+        dict(parcel, mgmBldrgstPk="small", bun="2", totArea="400", bldNm="상가 2"),
+        dict(parcel, mgmBldrgstPk="mixed", bun="3", totArea="900", bldNm="복합"),
+        dict(parcel, mgmBldrgstPk="large", bun="4", totArea="500", bldNm="상가 1"),
+        dict(parcel, mgmBldrgstPk="ancillary", bun="5", totArea="650", bldNm="부속"),
+        dict(parcel, mgmBldrgstPk="errored", bun="6", totArea="700", bldNm="오류", platPlc="주소 B"),
+    ]
+    requests = []
+
+    def request(url, key, params, errors, *, store=False):
+        if store:
+            requests.append(params["key"])
+            return []
+        if url.endswith("getBrTitleInfo"):
+            return titles
+        if params["bun"] == "6":
+            errors.append({"step": "getBrFlrOulnInfo", "reason": "HTTP 429", "url": "https://example.test/?serviceKey=***"})
+        purpose = {"3": "오피스텔", "5": "주차장"}.get(params["bun"], "소매점")
+        return [{"dongNm": "A동", "flrNo": 1, "mainPurpsCdNm": purpose, "area": "100"}]
+
+    output = tmp_path / "vacancy/runs/run"
+    legacy = tmp_path / "vacancy/index.json"
+    legacy.parent.mkdir()
+    legacy.write_text("previous")
+    monkeypatch.setattr(vacancy, "request_rows", request)
+    monkeypatch.setattr(vacancy, "read_key", lambda: "sample-key")
+    monkeypatch.setattr("sys.argv", ["fetch_vacancy.py", "--all", "--max", "2", "--out", str(output)])
+    assert vacancy.main() == 1
+    index = json.loads((output / "index.json").read_text())
+    assert [entry["mgmBldrgstPk"] for entry in index["buildings"]] == ["large", "small"]
+    assert requests == ["4115010900100040000", "4115010900100020000"]
+    assert index["pending_buildings"] == [
+        {"name": "대기", "address": "주소 A", "mgmBldrgstPk": "pending", "totArea": 300},
+    ]
+    assert [entry["reason"] for entry in index["excluded_buildings"]] == [
+        "residential_unit_ratio_at_least_half", "no_commercial_units",
+    ]
+    assert index["errored_buildings"] == [
+        {"name": "오류", "address": "주소 B", "mgmBldrgstPk": "errored",
+         "errors": [{"step": "getBrFlrOulnInfo", "reason": "HTTP 429"}]},
+    ]
+    assert index["dong_summary"] == vacancy.summarize_dong(index["buildings"])
+    assert sorted(path.name for path in output.iterdir()) == ["index.json", "large", "small"]
+    assert legacy.read_text() == "previous"
+
+
+@pytest.mark.parametrize("explicit_out", [False, True])
+def test_all_never_archives_and_defaults_to_dated_run(monkeypatch, tmp_path, explicit_out):
+    monkeypatch.chdir(tmp_path)
+    root = tmp_path / "data_raw/vacancy"
+    legacy_building = root / "old/building.json"
+    legacy_building.parent.mkdir(parents=True)
+    legacy_building.write_text("old building")
+    (root / "index.json").write_text("old index")
+    args = ["fetch_vacancy.py", "--all", "--bjdong", "12345"]
+    if explicit_out:
+        output = root / "runs/custom"
+        output.mkdir(parents=True)
+        stale = output / "stale/building.json"
+        stale.parent.mkdir()
+        stale.write_text("older run")
+        args.extend(["--out", str(output)])
+    monkeypatch.setattr("sys.argv", args)
+    monkeypatch.setattr(vacancy, "read_key", lambda: "")
+    monkeypatch.setattr(vacancy, "archive_unselected_buildings",
+                        lambda *args: pytest.fail("--all must never archive buildings"))
+    assert vacancy.main() == 1
+    if explicit_out:
+        assert stale.read_text() == "older run"
+    else:
+        (output,) = (root / "runs").iterdir()
+        index = json.loads((output / "index.json").read_text())
+        assert output.name == f'{index["fetched_at"][:10]}-12345-all'
+    assert (output / "index.json").is_file()
+    assert (root / "index.json").read_text() == "old index"
+    assert legacy_building.read_text() == "old building"

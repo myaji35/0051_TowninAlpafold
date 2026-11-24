@@ -7,8 +7,11 @@ import os
 import re
 import sys
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from threading import Lock
+from time import monotonic, sleep
 from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlencode
 from urllib.request import urlopen
@@ -33,6 +36,9 @@ LIMITATIONS = [
     "한 업소가 여러 호실을 사용할 수 있어 상가 호실 수에서 층별 업소 수를 뺀 값은 공실 상한 추정치입니다.",
 ]
 STORE_FIELDS = ("flrNo", "hoNo", "bizesNm", "indsSclsNm", "bizesId")
+bulk_request_lock = Lock()
+bulk_request_interval = 0
+next_bulk_request = 0
 
 
 def read_key():
@@ -64,11 +70,12 @@ def request_rows(url, key, params, errors, *, store=False):
     rows = []
     page = 1
     size = 1000 if store else 100
+    retries = 0
     while True:
         query = urlencode(dict(params, numOfRows=size, pageNo=page))
         request_url = f"{url}?{query}&serviceKey={key}"
         try:
-            with urlopen(request_url, timeout=15) as response:
+            with open_api(request_url) as response:
                 data = json.load(response)
             envelope = data if store else data["response"]
             code = str(envelope["header"]["resultCode"])
@@ -90,6 +97,12 @@ def request_rows(url, key, params, errors, *, store=False):
             if total is not None:
                 total = int(total)
         except HTTPError as exc:
+            if exc.code == 429 and bulk_request_interval and retries < 2:
+                retries += 1
+                retry_after = (exc.headers or {}).get("Retry-After", "")
+                delay = int(retry_after) if retry_after.isdecimal() else 2 ** retries
+                sleep(min(delay, 15))
+                continue
             report_error(errors, url.rsplit("/", 1)[-1], f"HTTP {exc.code}", request_url)
             return rows
         except (URLError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
@@ -100,6 +113,16 @@ def request_rows(url, key, params, errors, *, store=False):
         if not items or (len(rows) >= total if total is not None else len(items) < size):
             return rows
         page += 1
+        retries = 0
+
+
+def open_api(url):
+    global next_bulk_request
+    if bulk_request_interval:
+        with bulk_request_lock:
+            sleep(max(next_bulk_request - monotonic(), 0))
+            next_bulk_request = monotonic() + bulk_request_interval
+    return urlopen(url, timeout=15)
 
 
 def compact(value):
@@ -367,7 +390,7 @@ def parcel_identity(building):
     )
 
 
-def select_buildings(titles, top, key, errors):
+def rank_buildings(titles):
     blank_dongs = defaultdict(set)
     excluded = {}
     eligible = {}
@@ -386,50 +409,114 @@ def select_buildings(titles, top, key, errors):
 
     ranked = sorted((building for pk, building in eligible.items() if pk not in excluded),
                     key=lambda building: number(building.get("totArea")) or 0, reverse=True)
+    return ranked, excluded, blank_dongs
+
+
+def collect_candidate(building, key, blank_dongs, errors):
+    shared = not compact(building.get("dongNm")) and len(blank_dongs[parcel_identity(building)]) > 1
+    params, collective, units = collect_units(building, key, errors, shared_blank_dong=shared)
+    return building, params, collective, units, errors, shared
+
+
+def screen_candidate(candidate, key):
+    building, params, collective, units, errors, shared = candidate
+    if collective:
+        floors = building_rows(building, "getBrFlrOulnInfo", params, key, errors, shared_blank_dong=shared)
+        areas = building_rows(building, "getBrExposPubuseAreaInfo", params, key, errors, shared_blank_dong=shared)
+        enrich_units(units, floors, areas)
+    measured = [unit for unit in units if unit.get("floor_label") != ROOFTOP]
+    residential = sum(unit_has_purpose(unit, RESIDENTIAL_PURPOSES) for unit in measured)
+    if measured and residential * 2 >= len(measured):
+        return dict(building_location(building), reason="residential_unit_ratio_at_least_half",
+                    residential_units=residential, unit_count=len(measured))
+    return None
+
+
+def select_buildings(titles, top, key, errors):
+    ranked, excluded, blank_dongs = rank_buildings(titles)
     selected = []
     for start in range(0, len(ranked), 15):
         candidates = []
         for building in ranked[start:start + 15]:
             pk = str(building["mgmBldrgstPk"])
-            shared = not compact(building.get("dongNm")) and len(blank_dongs[parcel_identity(building)]) > 1
             candidate_errors = []
             try:
-                params, collective, units = collect_units(building, key, candidate_errors, shared_blank_dong=shared)
+                candidate = collect_candidate(building, key, blank_dongs, candidate_errors)
             except AmbiguousDong:
                 excluded[pk] = dict(building_location(building), reason="ambiguous_dong")
                 continue
             finally:
                 errors.extend(candidate_errors)
-            if units:
-                candidates.append((building, params, collective, units, candidate_errors, shared))
+            if candidate[3]:
+                candidates.append(candidate)
 
         candidates.sort(key=lambda candidate: len(candidate[3]), reverse=True)
-        for building, params, collective, units, candidate_errors, shared in candidates:
+        for candidate in candidates:
+            building, _, _, units, candidate_errors, _ = candidate
             pk = str(building["mgmBldrgstPk"])
             previous_errors = len(candidate_errors)
             try:
-                if collective:
-                    floors = building_rows(building, "getBrFlrOulnInfo", params, key, candidate_errors,
-                                           shared_blank_dong=shared)
-                    areas = building_rows(building, "getBrExposPubuseAreaInfo", params, key, candidate_errors,
-                                          shared_blank_dong=shared)
-                    enrich_units(units, floors, areas)
+                exclusion = screen_candidate(candidate, key)
             except AmbiguousDong:
-                excluded[pk] = dict(building_location(building), reason="ambiguous_dong")
-                continue
+                exclusion = dict(building_location(building), reason="ambiguous_dong")
             finally:
                 errors.extend(candidate_errors[previous_errors:])
-            residential = sum(unit_has_purpose(unit, RESIDENTIAL_PURPOSES)
-                              for unit in units if unit.get("floor_label") != ROOFTOP)
-            measured = sum(unit.get("floor_label") != ROOFTOP for unit in units)
-            if measured and residential * 2 >= measured:
-                excluded[pk] = dict(building_location(building), reason="residential_unit_ratio_at_least_half",
-                                    residential_units=residential, unit_count=measured)
+            if exclusion:
+                excluded[pk] = exclusion
                 continue
             selected.append((building, units, candidate_errors))
             if len(selected) == top:
                 return selected, list(excluded.values())
     return selected, list(excluded.values())
+
+
+def select_all_buildings(titles, maximum, key, errors):
+    ranked, excluded, blank_dongs = rank_buildings(titles)
+
+    def screen(building):
+        candidate_errors = []
+        try:
+            candidate = collect_candidate(building, key, blank_dongs, candidate_errors)
+            units = candidate[3]
+            exclusion = screen_candidate(candidate, key) if units else None
+        except AmbiguousDong:
+            return [], dict(building_location(building), reason="ambiguous_dong"), candidate_errors
+        return units, exclusion, candidate_errors
+
+    selected, pending, errored = [], [], []
+    # Screening uses ledger data. Only selected buildings proceed to the store API.
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for building, (units, exclusion, candidate_errors) in zip(ranked, pool.map(screen, ranked)):
+            pk = str(building["mgmBldrgstPk"])
+            errors.extend(candidate_errors)
+            if exclusion:
+                excluded[pk] = exclusion
+            elif candidate_errors:
+                errored.append(dict(building_location(building), mgmBldrgstPk=pk, errors=[
+                    {"step": error["step"], "reason": error["reason"]} for error in candidate_errors
+                ]))
+            elif units and all(exclusion_reason(unit) for unit in units):
+                excluded[pk] = dict(building_location(building), reason="no_commercial_units")
+            elif units and len(selected) < maximum:
+                selected.append((building, units, candidate_errors))
+            elif units:
+                pending.append(dict(building_location(building), mgmBldrgstPk=pk,
+                                    totArea=number(building.get("totArea"))))
+    return selected, list(excluded.values()), pending, errored
+
+
+def summarize_dong(buildings):
+    stores = sum(row["stores_total"] for row in buildings)
+    unfloored = sum(row["stores_without_floor"] for row in buildings)
+    return {
+        "building_count": len(buildings),
+        "commercial_units": sum(row["commercial_units"] for row in buildings),
+        "stores_total": stores,
+        "est_vacant_units_upper": sum(row["est_vacant_units"] for row in buildings
+                                     if row["est_vacant_units"] is not None),
+        "stores_without_floor": unfloored,
+        "unfloored_store_ratio": unfloored / stores if stores else 0,
+    }
 
 
 def save_building(candidate, key, output, fetched_at):
@@ -482,27 +569,50 @@ def main():
     parser.add_argument("--sigungu", default="41150")
     parser.add_argument("--bjdong", default="10900")
     parser.add_argument("--top", type=int, default=3)
-    parser.add_argument("--out", type=Path, default=Path("data_raw/vacancy"))
+    parser.add_argument("--all", action="store_true", help="연면적 순으로 건물을 선정")
+    parser.add_argument("--max", type=int, default=30, help="--all 모드의 최대 처리 건물 수")
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     if args.top < 1:
         parser.error("--top은 1 이상이어야 합니다")
+    if args.all and args.max < 1:
+        parser.error("--max는 1 이상이어야 합니다")
     params = {"sigunguCd": args.sigungu, "bjdongCd": args.bjdong, "_type": "json"}
     key = read_key()
-    fetched_at = datetime.now(timezone(timedelta(hours=9))).isoformat()
-    errors, candidates, excluded_buildings = [], [], []
+    now = datetime.now(timezone(timedelta(hours=9)))
+    fetched_at = now.isoformat()
+    output = args.out
+    if output is None:
+        output = Path("data_raw/vacancy")
+        if args.all:
+            if not re.fullmatch(r"[0-9]{5}", args.bjdong):
+                parser.error("--bjdong은 숫자 5자리여야 합니다")
+            output = output / "runs" / f"{now.date()}-{args.bjdong}-all"
+    errors, candidates, excluded_buildings, pending, errored = [], [], [], [], []
     if not key:
         report_error(errors, "getBrTitleInfo", "DATA_GO_KR_KEY 없음")
-    else:
-        titles = request_rows(f"{LEDGER_URL}/getBrTitleInfo", key, params, errors)
-        candidates, excluded_buildings = select_buildings(titles, args.top, key, errors)
-
-    buildings = [save_building(candidate, key, args.out, fetched_at) for candidate in candidates]
+    with_bulk_interval = 0.3 if args.all else 0
+    global bulk_request_interval
+    bulk_request_interval = with_bulk_interval
+    try:
+        if key:
+            titles = request_rows(f"{LEDGER_URL}/getBrTitleInfo", key, params, errors)
+            if args.all:
+                candidates, excluded_buildings, pending, errored = select_all_buildings(titles, args.max, key, errors)
+            else:
+                candidates, excluded_buildings = select_buildings(titles, args.top, key, errors)
+        buildings = [save_building(candidate, key, output, fetched_at) for candidate in candidates]
+    finally:
+        bulk_request_interval = 0
     for entry in buildings:
         errors.extend(error for error in entry["errors"] if error not in errors)
-    write_json(args.out / "index.json", {"fetched_at": fetched_at, "sources": SOURCES,
+    write_json(output / "index.json", {"fetched_at": fetched_at, "sources": SOURCES,
                                         "buildings": buildings, "excluded_buildings": excluded_buildings,
+                                        "pending_buildings": pending, "errored_buildings": errored,
+                                        "dong_summary": summarize_dong(buildings),
                                         "errors": errors}, key)
-    archive_unselected_buildings(args.out, buildings)
+    if not args.all:
+        archive_unselected_buildings(output, buildings)
     print("건물 | 상가 호실 | 제외 | 업소 | 층 미상 업소 | 추정 공실 최대 | 공실 후보 층")
     columns = ("commercial_units", "excluded_units", "stores_total", "stores_without_floor",
                "est_vacant_units", "vacant_floors")

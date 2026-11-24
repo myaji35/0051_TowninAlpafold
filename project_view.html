@@ -85,7 +85,22 @@ td{padding:5px 4px;border-bottom:1px solid #f0f2f4;vertical-align:top}
 .vacancy-unit strong,.vacancy-unit span{display:block}
 .vacancy-unit span{font-size:11px}
 .vacancy-unit .vacancy-status-short{display:none}
+.vacancy-overview{font-size:13px;line-height:1.6}
+.vacancy-table-wrap{overflow-x:auto;margin:8px 0 12px}
+.vacancy-table{min-width:34rem}
+.vacancy-table th,.vacancy-table td{padding:7px;text-align:right;white-space:nowrap}
+.vacancy-table th:first-child,.vacancy-table td:first-child{text-align:left;white-space:normal}
+.vacancy-table th{border-bottom:1px solid var(--line)}
+.vacancy-table tbody tr{cursor:pointer}
+.vacancy-table a{color:var(--vh)}
+.vacancy-table .note{display:block;margin:0}
+.vacancy-table .vacancy-mobile-counts{display:none}
+.vacancy-toggle{padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surf);color:var(--vh);cursor:pointer}
 @media(max-width:480px){
+ .vacancy-table{min-width:0}
+ .vacancy-table .vacancy-extra-column{display:none}
+ .vacancy-table .vacancy-mobile-counts{display:block;white-space:nowrap;font-size:11px}
+ .vacancy-table th,.vacancy-table td{padding-inline:4px}
  #vacancy-section{margin-inline:-18px;padding:8px 4px}
  .vacancy-building{padding:8px 3px}
  .vacancy-floor{grid-template-columns:minmax(0,1fr);gap:4px}
@@ -129,8 +144,10 @@ const AXLAB={demand_fit:'A. 배후 수요',supply_gap:'B. 공급 포화',buildin
 const AXW={demand_fit:0.32,supply_gap:0.28,building_synergy:0.22,trend:0.18};
 const AXSHORT={demand_fit:'배후 수요',supply_gap:'공급 공백',building_synergy:'건물 내부',trend:'업종 추세'};
 const SOURCE_BADGE={real:['t-real','실데이터'],mockup:['t-mock','목업'],missing:['t-missing','데이터없음']};
+const VACANCY_RUN='runs/2026-11-24-geumo-all/';
 async function loadVacancy(){
  const base='data_raw/vacancy/';
+ let dataPath=base+VACANCY_RUN;
  const root=document.getElementById('vacancy-results');
  const source=document.getElementById('vacancy-source');
  const statuses={
@@ -152,21 +169,25 @@ async function loadVacancy(){
   return node;
  };
  const read=async path=>{
-  const response=await fetch(base+path);
-  if(!response.ok) throw new Error('공실 데이터 조회 실패');
+  const response=await fetch(dataPath+path);
+  if(!response.ok) throw new Error('공실 데이터 조회 실패',{cause:response.status});
   return response.json();
  };
  try{
-  const index=await read('index.json');
+  let index;
+  try{
+   index=await read('index.json');
+  }catch(error){
+   if(error.cause!==404) throw error;
+   dataPath=base;
+   index=await read('index.json');
+  }
   if(index.fetched_at) source.textContent+=' · 기준일 '+index.fetched_at.slice(0,10);
   if(!index.buildings?.length){
    root.textContent='산출 불가';
    return;
   }
-  const cards=await Promise.all(index.buildings.map(async building=>{
-   const card=el('article',null,'u vacancy-building');
-   card.append(el('h3',building.name||building.address||building.mgmBldrgstPk));
-   if(building.name&&building.address) card.append(el('p',building.address,'note'));
+  const renderCard=async (building,card)=>{
    try{
     const data=await read(encodeURIComponent(building.mgmBldrgstPk)+'/vacancy.json');
     if(!data.units?.length) throw new Error('호실 데이터 없음');
@@ -232,9 +253,100 @@ async function loadVacancy(){
    }catch{
     card.append(el('p','산출 불가','note'));
    }
-   return card;
-  }));
-  root.replaceChildren(...cards);
+  };
+  const buildings=[...index.buildings].sort((a,b)=>(b.est_vacant_units??-1)-(a.est_vacant_units??-1));
+  const sum=key=>buildings.reduce((total,building)=>total+(building[key]??0),0);
+  const storeCount=sum('stores_total');
+  const summary=index.dong_summary||{
+   building_count:buildings.length,commercial_units:sum('commercial_units'),stores_total:storeCount,
+   est_vacant_units_upper:sum('est_vacant_units'),
+   unfloored_store_ratio:storeCount?sum('stores_without_floor')/storeCount:0
+  };
+  const estimateCount=buildings.filter(building=>Number.isFinite(building.est_vacant_units)).length;
+  const upper=estimateCount?summary.est_vacant_units_upper+'호':'산출 불가';
+  const estimateScope=estimateCount&&estimateCount<buildings.length?' ('+estimateCount+'곳 집계)':'';
+  const percent=new Intl.NumberFormat('ko-KR',{style:'percent',maximumFractionDigits:1});
+  const overview=el('p','건물 '+summary.building_count+'곳 · 상가 호실 '+summary.commercial_units+
+   ' · 업소 '+summary.stores_total+'곳 · 추정 공실 상한 '+upper+estimateScope+
+   ' · 층 미상 업소 '+percent.format(summary.unfloored_store_ratio),'vacancy-overview');
+  const tableWrap=el('div',null,'vacancy-table-wrap');
+  tableWrap.tabIndex=0;
+  tableWrap.setAttribute('role','region');
+  tableWrap.setAttribute('aria-label','공실 후보 건물 목록');
+  const table=el('table',null,'vacancy-table');
+  const header=table.createTHead().insertRow();
+  for(const [label,extra] of [['건물 이름·주소'],['추정 공실 상한'],
+                              ['상가 호실',true],['업소',true],['공실 후보 층',true]]){
+   const cell=el('th',label,extra?'vacancy-extra-column':null);
+   cell.scope='col';
+   header.append(cell);
+  }
+  const body=table.createTBody();
+  const cards=el('div');
+  cards.id='vacancy-building-cards';
+  const controls=buildings.map((building,position)=>{
+   const card=el('article',null,'u vacancy-building');
+   card.id='vacancy-building-'+building.mgmBldrgstPk;
+   card.tabIndex=-1;
+   const title=building.name||building.address||building.mgmBldrgstPk;
+   card.append(el('h3',title));
+   if(building.name&&building.address) card.append(el('p',building.address,'note'));
+   card.hidden=position>=5;
+   cards.append(card);
+   let loaded;
+   const show=()=>{
+    card.hidden=false;
+    loaded??=renderCard(building,card);
+   };
+   const row=body.insertRow();
+   const location=row.insertCell();
+   const link=el('a',title);
+   link.href='#'+card.id;
+   link.addEventListener('click',()=>{
+    show();
+    card.focus({preventScroll:true});
+   });
+   row.addEventListener('click',event=>{
+    if(!link.contains(event.target)) link.click();
+   });
+   location.append(link);
+   if(building.name&&building.address) location.append(el('span',building.address,'note'));
+   const [commercial,stores,estimate,floors]=[building.commercial_units,building.stores_total,
+    building.est_vacant_units,building.vacant_floors].map(value=>value??'산출 불가');
+   location.append(el('span','상가 '+commercial+' · 업소 '+stores+' · 후보층 '+floors,'note vacancy-mobile-counts'));
+   row.insertCell().textContent=estimate;
+   for(const value of [commercial,stores,floors]){
+    const cell=row.insertCell();
+    cell.className='vacancy-extra-column';
+    cell.textContent=value;
+   }
+   return {card,show};
+  });
+  tableWrap.append(table);
+  root.replaceChildren(overview,tableWrap);
+  if(controls.length>5){
+   const toggle=el('button','모두 보기','vacancy-toggle');
+   toggle.type='button';
+   toggle.setAttribute('aria-controls',cards.id);
+   toggle.setAttribute('aria-expanded','false');
+   toggle.addEventListener('click',()=>{
+    const expand=toggle.getAttribute('aria-expanded')==='false';
+    toggle.setAttribute('aria-expanded',String(expand));
+    toggle.textContent=expand?'상위 5곳만 보기':'모두 보기';
+    for(const {card,show} of controls.slice(5)){
+     if(expand) show();
+     else card.hidden=true;
+    }
+   });
+   root.append(toggle);
+  }
+  root.append(cards);
+  controls.slice(0,5).forEach(({show})=>show());
+  const linked=controls.find(({card})=>'#'+card.id===location.hash);
+  if(linked){
+   linked.show();
+   linked.card.scrollIntoView();
+  }
  }catch{
   root.textContent='산출 불가';
  }
