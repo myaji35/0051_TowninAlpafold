@@ -15,53 +15,104 @@ h1{font-size:21px;margin:0 0 3px}
 .card h2{font-size:13px;margin:0 0 11px;color:var(--mut);letter-spacing:.03em;text-transform:uppercase}
 .alert{background:#fff8e1;border:1px solid #f0d48a;border-left:4px solid #e8a33d;padding:11px 13px;border-radius:6px;margin-bottom:14px;font-size:13px;line-height:1.65}
 .alert b{color:#8a5a00}
-.kv{display:flex;gap:26px;flex-wrap:wrap}
-.kv div{font-size:13px}.kv span{color:var(--mut);display:block;font-size:11px;margin-bottom:2px}
-.axes{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
-@media(max-width:760px){.axes{grid-template-columns:1fr 1fr}}
-.ax{border:1px solid var(--line);border-radius:8px;padding:10px}
-.ax .n{font-size:12px;font-weight:700;margin-bottom:5px}
 .tag{display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px}
 .t-real{background:#e6f4ea;color:var(--real)}
 .t-mock{background:#fdf0e0;color:var(--mock)}
-.ax .w{font-size:11px;color:var(--mut);margin-top:5px}
-.conf{display:flex;gap:22px;align-items:flex-end;margin-top:11px}
-.conf .big{font-size:26px;font-weight:800;line-height:1}
-.conf .lab{font-size:11px;color:var(--mut)}
-.units{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:13px}
-.units.measured{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
-.units.measured .hd{flex-wrap:wrap;gap:4px}
 .u{border:1px solid var(--line);border-radius:9px;padding:13px}
-.u .hd{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:9px}
-.u .id{font-size:15px;font-weight:700}
-.u .sz{font-size:11px;color:var(--mut)}
 table{width:100%;border-collapse:collapse;font-size:12.5px}
 td{padding:5px 4px;border-bottom:1px solid #f0f2f4;vertical-align:top}
-.sc{font-variant-numeric:tabular-nums;font-weight:700;text-align:right;width:38px}
-.bdg{display:inline-block;padding:2px 7px;border-radius:99px;color:#fff;font-size:10px;font-weight:700}
-.cj{font-size:10px;padding:1px 6px;border-radius:3px;font-weight:700}
-.cj-opportunity{background:#e6f4ea;color:#137333}
-.cj-trap{background:#fce8e6;color:#c5221f}
-.cj-saturated{background:#f1f3f4;color:#5f6368}
-.drv{font-size:10.5px;color:var(--mut)}
-.rec-row{cursor:pointer}
-.rec-row:focus{outline:2px solid var(--vh);outline-offset:-2px}
-.toggle{display:inline-block;width:13px;color:var(--mut)}
-.detail-row[hidden]{display:none}
-.detail-row td{padding:0 4px 10px}
-.evidence{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:10px;margin-top:2px}
-.axis-detail{display:grid;grid-template-columns:110px minmax(90px,1fr) 70px;gap:7px 10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
-.axis-detail:last-of-type{border-bottom:0}
-.axis-name{font-size:11px;font-weight:700}
-.axis-input{font-size:11px;color:var(--mut);margin-top:3px}
-.axis-bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden}
-.axis-fill{height:100%;border-radius:99px}
-.axis-value{text-align:right;font:11px ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700}
-.basis{grid-column:1/-1;font-size:10.5px;color:var(--mut);line-height:1.45}
-.formula{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:9px;padding-top:8px;border-top:1px dashed var(--line)}
-.trap-note{color:var(--l);font-size:11px;font-weight:700;margin-bottom:8px}
 .t-missing{background:var(--line);color:var(--mut)}
-.exc{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);font-size:11px;color:var(--mut);line-height:1.6}
+.project-dashboard{font-size:13px}
+.project-dashboard .tag,#alert .tag{font-size:12px}
+.project-dashboard [hidden]{display:none}
+.project-dashboard button{font:inherit;color:inherit;cursor:pointer}
+.project-dashboard button:focus-visible,.project-dashboard [tabindex]:focus-visible{outline:2px solid var(--vh);outline-offset:2px}
+.dashboard-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.dashboard-kpi{min-width:0;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.dashboard-kpi strong{display:block;color:var(--vh);font-size:clamp(22px,4vw,34px);line-height:1.15;margin:3px 0}
+.dashboard-kpi span{display:block;font-size:12px;line-height:1.5}
+.dashboard-kpi meter{display:block;width:100%;max-width:9rem;margin:3px 0}
+.dashboard-meta{margin:8px 0 0}
+.dashboard-conclusion{font-size:clamp(17px,2.5vw,23px);line-height:1.45;margin:0 0 6px}
+.dashboard-conclusion + .note{margin:0 0 10px}
+.dashboard-floor{display:grid;grid-template-columns:minmax(7rem,auto) minmax(0,1fr);align-items:center;gap:8px;margin-top:5px;padding:3px 0 3px 6px;border-left:4px solid transparent}
+.dashboard-floor-candidate{border-left-color:#c86b12}
+.dashboard-floor h3{font-size:12px;margin:0}
+.dashboard-floor .tag{margin-left:4px}
+.dashboard-floor-count{display:block;color:#4b5563;font-size:12px}
+.floor-candidate{background:#fff0db;color:#85430a}
+.floor-partial{background:#e9edf0;color:#374151}
+.dashboard-rooms{display:flex;flex-wrap:wrap;gap:4px}
+.dashboard-rooms button{flex-basis:0;min-width:3.4rem;padding:4px 2px;border:1px solid transparent;border-radius:5px;color:var(--room-text,var(--tx));background:var(--room-bg,var(--bg));line-height:1.3}
+.dashboard-rooms button span{display:block;font-size:12px;overflow-wrap:anywhere}
+.dashboard-rooms button strong{white-space:nowrap}
+.dashboard-rooms button .room-suffix{display:inline}
+.dashboard-heat td.heat-empty{background:#f5f8fb}
+.dashboard-more{display:none;margin-top:8px}
+.dashboard-rooms button[aria-pressed=true]{border-color:var(--tx);box-shadow:0 0 0 2px var(--vh)}
+.dashboard-hatch{background:repeating-linear-gradient(135deg,#f5f6f8 0 4px,#e3e6ea 4px 6px)}
+.dashboard-rooms button.dashboard-hatch{background:repeating-linear-gradient(135deg,#f5f6f8 0 4px,#e3e6ea 4px 6px)}
+.dashboard-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 10px}
+.dashboard-legend span{display:inline-flex;align-items:center;gap:5px}
+.dashboard-legend i{display:inline-block;width:20px;height:12px;border:1px solid var(--line);border-radius:3px}
+.dashboard-gradient{background:linear-gradient(to right,#e6f0f8,var(--vh))}
+.dashboard-heat-scroll{overflow-x:auto;padding:2px}
+.dashboard-heat{width:max-content;min-width:100%;text-align:center}
+.dashboard-heat td,.dashboard-heat th{padding:3px;font-size:12px;white-space:nowrap}
+.dashboard-heat th:first-child{text-align:left}
+.dashboard-heat button{display:block;width:100%;min-width:32px;padding:4px;border:1px solid transparent;border-radius:4px;color:var(--room-text);background:var(--room-bg)}
+.dashboard-heat button[aria-pressed=true]{border-color:var(--tx);outline:2px solid var(--vh)}
+.dashboard-axes{display:grid;grid-template-columns:var(--axis-columns);gap:4px}
+.dashboard-axis{min-width:0;border:1px solid var(--line);border-radius:5px;padding:6px;font-size:12px;overflow-wrap:anywhere}
+.dashboard-axis b,.dashboard-axis span{display:block}
+.dashboard-axis.t-real{background:var(--vh);color:white}
+.dashboard-axis.t-mock{color:#754000}
+.dashboard-axis.dashboard-hatch{color:#394150}
+.dashboard-axis .dashboard-axis-track{display:none}
+.dashboard-controls{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 5px}
+.dashboard-controls button,.dashboard-warning{border:1px solid var(--line);border-radius:12px;padding:3px 7px;background:var(--bg);font-size:12px}
+.dashboard-controls button[aria-pressed=true]{background:var(--vh);border-color:var(--vh);color:white}
+.dashboard-results{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:12px;align-items:start}
+.dashboard-list{max-height:560px;overflow-y:auto;overflow-wrap:anywhere}
+.dashboard-table{table-layout:fixed}
+.dashboard-table th,.dashboard-table td{padding:5px 3px;font-size:12px;text-align:right}
+.dashboard-table th{position:sticky;top:0;background:var(--bg)}
+.dashboard-table th:first-child,.dashboard-table td:first-child,.dashboard-table th:nth-child(4),.dashboard-table td:nth-child(4){text-align:left}
+.dashboard-table th:nth-child(4){width:24%}
+.dashboard-table th:first-child{width:15%}
+.dashboard-table tbody tr{cursor:pointer}
+.dashboard-table tbody tr:hover,.dashboard-table tr.is-selected{background:#e6f0f8}
+.dashboard-table button{border:0;padding:0;color:var(--vh);background:none;text-align:left}
+.dashboard-detail{position:sticky;top:12px;min-width:0;border:1px solid var(--line);border-radius:8px;padding:12px;scroll-margin-top:12px}
+.dashboard-detail h3{font-size:15px;margin:0 0 5px}
+.dashboard-detail p{margin:5px 0}
+.dashboard-ranks,.dashboard-exclusions{margin:6px 0;padding-inline-start:20px}
+.dashboard-ranks li,.dashboard-exclusions li{margin:5px 0}
+.dashboard-rank-label{display:flex;justify-content:space-between;gap:8px}
+.dashboard-ranks progress{display:block;width:100%;height:8px;accent-color:var(--vh);margin:4px 0}
+.dashboard-warnings{display:flex;flex-wrap:wrap;gap:3px}
+.dashboard-warning{padding:1px 5px}
+@media(max-width:640px){
+ .dashboard-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dashboard-results{grid-template-columns:minmax(0,1fr)}
+ .dashboard-detail{position:static}
+ .dashboard-list{max-height:none;overflow:visible}
+ .dashboard-table th{position:static}
+ .dashboard-table tr.dashboard-extra-row{display:none}
+ .dashboard-table.show-all tr.dashboard-extra-row{display:table-row}
+ .dashboard-more:not([hidden]){display:inline-block}
+ .dashboard-floor{grid-template-columns:minmax(0,1fr);gap:2px}
+ .dashboard-room-strip{position:relative;min-width:0}
+ .dashboard-room-strip.can-scroll-right::after{content:"";position:absolute;inset:0 0 0 auto;width:22px;background:linear-gradient(to right,transparent,var(--surf));pointer-events:none}
+ .dashboard-rooms{flex-wrap:nowrap;overflow-x:auto;padding:3px}
+ .dashboard-rooms button{min-width:40px;font-size:12px;white-space:nowrap}
+ .dashboard-rooms button span,.dashboard-rooms button .room-suffix{display:none}
+ .dashboard-axes{grid-template-columns:minmax(0,1fr)}
+ .dashboard-axis b,.dashboard-axis span{display:inline}
+ .dashboard-axis b + span::before{content:" · "}
+ .dashboard-axis .dashboard-axis-track{display:block;margin-top:4px;height:5px;border-radius:3px;background:var(--line)}
+ .dashboard-axis .dashboard-axis-fill{display:block;width:var(--axis-weight);height:100%;border-radius:inherit;background:currentColor}
+}
 .sum{display:grid;grid-template-columns:1fr 1fr 1fr;gap:11px}
 @media(max-width:760px){.sum{grid-template-columns:1fr}}
 .quadrant{max-width:520px;margin:0 auto 16px}
@@ -90,22 +141,20 @@ td{padding:5px 4px;border-bottom:1px solid #f0f2f4;vertical-align:top}
 .vacancy-unit span{font-size:11px}
 .vacancy-unit .vacancy-status-short{display:none}
 .vacancy-overview{font-size:13px;line-height:1.6}
-.vacancy-table-wrap{overflow-x:auto;margin:8px 0 12px}
-.vacancy-table{min-width:34rem}
-.vacancy-table th,.vacancy-table td{padding:7px;text-align:right;white-space:nowrap}
-.vacancy-table th:first-child,.vacancy-table td:first-child{text-align:left;white-space:normal}
-.vacancy-table th{border-bottom:1px solid var(--line)}
-.vacancy-table tbody tr{cursor:pointer}
-.vacancy-table a{color:var(--vh)}
-.vacancy-table .note{display:block;margin:0}
-.vacancy-table .vacancy-mobile-counts{display:none}
+.vacancy-chart{display:grid;gap:5px;margin:8px 0 10px;padding:0;list-style:none}
+.vacancy-bar-link{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:center;gap:10px;padding:6px;border-radius:5px;color:var(--tx);text-decoration:none;font-size:12px}
+.vacancy-bar-link:focus-visible{outline:2px solid var(--vh)}
+.vacancy-bar-link:hover,.vacancy-bar-current{background:#e6f0f8}
+.vacancy-bar-name{overflow-wrap:anywhere}
+.vacancy-bar-name .note{display:block;margin:0}
+.vacancy-bar-scale{display:flex;align-items:center;gap:4px;min-width:0}
+.vacancy-bar-value{white-space:nowrap}
+.vacancy-bar-fill{display:block;flex:none;height:12px;border-radius:0 3px 3px 0;background:#5b83a4}
+.vacancy-bar-current .vacancy-bar-fill{background:var(--vh)}
+.vacancy-bar-value{font-weight:700}
+.vacancy-building summary{cursor:pointer;font-size:13px;font-weight:700;overflow-wrap:anywhere}
 .vacancy-toggle{padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surf);color:var(--vh);cursor:pointer}
 @media(max-width:480px){
- .vacancy-table{min-width:0}
- .vacancy-table .vacancy-extra-column{display:none}
- .vacancy-table .vacancy-mobile-counts{display:block;white-space:nowrap;font-size:11px}
- .vacancy-table th,.vacancy-table td{padding-inline:4px}
- #vacancy-section{margin-inline:-18px;padding:8px 4px}
  .vacancy-building{padding:8px 3px}
  .vacancy-floor{grid-template-columns:minmax(0,1fr);gap:4px}
  .vacancy-floor-detail{grid-column:1}
@@ -126,21 +175,38 @@ td{padding:5px 4px;border-bottom:1px solid #f0f2f4;vertical-align:top}
 </label>
 <div class="alert" id="alert"></div>
 
-<div class="card"><h2>물건 개요</h2><div class="kv" id="kv"></div></div>
-
-<div class="card"><h2>4축 데이터 출처</h2>
-<div class="axes" id="axes"></div>
-<div class="conf" id="conf"></div>
-<div class="note" id="disc"></div>
+<div class="project-dashboard">
+<section class="card" aria-label="물건 개요"><p id="dashboard-conclusion" class="dashboard-conclusion" hidden></p><p id="dashboard-candidates" class="note" hidden></p><div class="dashboard-kpis" id="kv"></div><p class="note dashboard-meta" id="overview-meta"></p></section>
+<section class="card"><h2>건물 단면도</h2>
+ <p class="note dashboard-legend"><span><i class="dashboard-gradient" aria-hidden="true"></i>추천 있음 · 진할수록 높은 점수</span><span><i class="dashboard-hatch" aria-hidden="true"></i>추천 없음</span><span class="tag floor-candidate" data-floor-legend hidden>공실 후보 층</span><span class="tag floor-partial" data-floor-legend hidden>일부 점유 추정</span></p>
+ <div id="building-section"></div>
+</section>
+<section class="card"><h2 id="heat-heading">업종 × 층 추천 지도</h2>
+ <p class="note">업종이 1~3순위에 든 호실 수입니다. 셀을 선택하면 해당 층과 업종의 호실을 표시합니다.</p>
+ <div class="dashboard-heat-scroll" id="recommendation-map" role="region" aria-labelledby="heat-heading" tabindex="0"></div><p id="heat-hidden-floors" class="note" hidden></p>
+</section>
+<section class="card"><h2>4축 데이터 출처</h2><div class="dashboard-axes" id="axes"></div><p class="note" id="axes-note" hidden></p></section>
+<section class="card" id="activation-summary" hidden><h2>상권활성화 판정 요약</h2>
+ <div class="quadrant" id="supply-quadrant" hidden></div><div class="sum" id="sum"></div><div class="note" id="sumnote"></div>
+</section>
+<section class="card" id="recommendation-section"><h2 id="recommendation-heading" tabindex="-1">공실 호실별 추천</h2>
+ <p class="note" id="recommendation-basis"></p>
+ <div class="dashboard-controls" id="floor-filters" role="group" aria-label="층 필터"></div>
+ <p class="note" id="room-filter-status" aria-live="polite"></p>
+ <div class="dashboard-results">
+  <div class="dashboard-list" tabindex="0" role="region" aria-label="호실 추천 목록">
+   <table class="dashboard-table" aria-label="호실별 추천 목록">
+    <thead><tr><th scope="col">호실</th><th scope="col">층</th><th scope="col">면적<br>(㎡)</th><th scope="col">1순위 업종</th><th scope="col">점수</th><th scope="col">추천 수</th><th scope="col">배제 수</th></tr></thead>
+    <tbody id="units"></tbody>
+   </table>
+   <button type="button" class="vacancy-toggle dashboard-more" id="room-more" hidden>더 보기</button>
+  </div>
+  <section class="dashboard-detail" id="room-detail" aria-labelledby="room-detail-heading">
+   <h3 id="room-detail-heading" tabindex="-1">호실 상세</h3><div id="room-detail-content"></div>
+  </section>
+ </div>
+</section>
 </div>
-
-<div class="card"><h2>상권활성화 판정 요약</h2>
-<div class="quadrant" id="supply-quadrant"></div>
-<div class="sum" id="sum"></div>
-<div class="note" id="sumnote"></div>
-</div>
-
-<div class="card"><h2>공실 호실별 추천</h2><div class="units" id="units"></div></div>
 <section class="card" id="vacancy-section" aria-labelledby="vacancy-heading">
 <h2 id="vacancy-heading">공실 후보(호실)</h2>
 <div class="note" id="vacancy-source">출처 · 건축HUB 건축물대장, 소상공인 상가정보</div>
@@ -149,12 +215,11 @@ td{padding:5px 4px;border-bottom:1px solid #f0f2f4;vertical-align:top}
 </div>
 <script src="viz/plugins/supply-demand-quadrant.js"></script>
 <script>
-const CJ={opportunity:'기회',trap:'함정',saturated:'포화'};
 const AXLAB={demand_fit:'A. 배후 수요',supply_gap:'B. 공급 포화',building_synergy:'C. 건물 내부',trend:'D. 시대 추세'};
 const AXW={demand_fit:0.32,supply_gap:0.28,building_synergy:0.22,trend:0.18};
-const AXSHORT={demand_fit:'배후 수요',supply_gap:'공급 공백',building_synergy:'건물 내부',trend:'업종 추세'};
 const SOURCE_BADGE={real:['t-real','실데이터'],mockup:['t-mock','목업'],missing:['t-missing','데이터 없음']};
 const VACANCY_RUN='runs/2026-11-24-geumo-all/';
+const CHEONGSA_BUILDING='1093117714';
 async function loadVacancy(){
  const base='data_raw/vacancy/';
  let dataPath=base+VACANCY_RUN;
@@ -174,7 +239,7 @@ async function loadVacancy(){
  };
  const el=(tag,label,classes)=>{
   const node=document.createElement(tag);
-  if(label) node.textContent=label;
+  if(label!=null) node.textContent=label;
   if(classes) node.className=classes;
   return node;
  };
@@ -197,9 +262,14 @@ async function loadVacancy(){
    root.textContent='산출 불가';
    return;
   }
+  const cachedBuildings=new Map();
+  const readBuilding=pk=>{
+   if(!cachedBuildings.has(pk)) cachedBuildings.set(pk,read(encodeURIComponent(pk)+'/vacancy.json'));
+   return cachedBuildings.get(pk);
+  };
   const renderCard=async (building,card)=>{
    try{
-    const data=await read(encodeURIComponent(building.mgmBldrgstPk)+'/vacancy.json');
+    const data=await readBuilding(building.mgmBldrgstPk);
     if(!data.units?.length) throw new Error('호실 데이터 없음');
     const estimate=building.est_vacant_units===null?'공실 추정 산출 불가':
      '추정 공실 최대 '+building.est_vacant_units+'호(층 기준)';
@@ -279,110 +349,416 @@ async function loadVacancy(){
   const overview=el('p','건물 '+summary.building_count+'곳 · 상가 호실 '+summary.commercial_units+
    ' · 업소 '+summary.stores_total+'곳 · 추정 공실 상한 '+upper+estimateScope+
    ' · 층 미상 업소 '+percent.format(summary.unfloored_store_ratio),'vacancy-overview');
-  const tableWrap=el('div',null,'vacancy-table-wrap');
-  tableWrap.tabIndex=0;
-  tableWrap.setAttribute('role','region');
-  tableWrap.setAttribute('aria-label','공실 후보 건물 목록');
-  const table=el('table',null,'vacancy-table');
-  const header=table.createTHead().insertRow();
-  for(const [label,extra] of [['건물 이름·주소'],['추정 공실 상한'],
-                              ['상가 호실',true],['업소',true],['공실 후보 층',true]]){
-   const cell=el('th',label,extra?'vacancy-extra-column':null);
-   cell.scope='col';
-   header.append(cell);
-  }
-  const body=table.createTBody();
+  const chart=el('ol',null,'vacancy-chart');
+  chart.id='vacancy-building-chart';
+  chart.setAttribute('aria-label','건물별 추정 공실 상한');
   const cards=el('div');
-  cards.id='vacancy-building-cards';
-  const controls=buildings.map((building,position)=>{
-   const card=el('article',null,'u vacancy-building');
-   card.id='vacancy-building-'+building.mgmBldrgstPk;
-   card.tabIndex=-1;
-   const title=building.name||building.address||building.mgmBldrgstPk;
-   card.append(el('h3',title));
+  const maximum=Math.max(1,...buildings.map(building=>building.est_vacant_units??0));
+  const current=measuredProject?CHEONGSA_BUILDING:null;
+  const controls=new Map();
+  for(const [position,building] of buildings.entries()){
+   const pk=building.mgmBldrgstPk;
+   const card=el('details',null,'u vacancy-building');
+   card.id='vacancy-building-'+pk;
+   const title=building.name||building.address||pk;
+   const estimate=building.est_vacant_units;
+   const headline=el('summary',title+' · '+(estimate==null?'공실 추정 산출 불가':'추정 공실 최대 '+estimate+'호'));
+   card.append(headline);
    if(building.name&&building.address) card.append(el('p',building.address,'note'));
-   card.hidden=position>=5;
    cards.append(card);
    let loaded;
-   const show=()=>{
-    card.hidden=false;
-    loaded??=renderCard(building,card);
-   };
-   const row=body.insertRow();
-   const location=row.insertCell();
-   const link=el('a',title);
+   card.addEventListener('toggle',()=>{
+    if(card.open) loaded??=renderCard(building,card);
+   });
+   controls.set(card.id,{card,headline});
+
+   const item=el('li');
+   item.hidden=position>=10;
+   const link=el('a',null,'vacancy-bar-link'+(pk===current?' vacancy-bar-current':''));
    link.href='#'+card.id;
-   link.addEventListener('click',()=>{
-    show();
-    card.focus({preventScroll:true});
-   });
-   row.addEventListener('click',event=>{
-    if(!link.contains(event.target)) link.click();
-   });
-   location.append(link);
-   if(building.name&&building.address) location.append(el('span',building.address,'note'));
-   const [commercial,stores,estimate,floors]=[building.commercial_units,building.stores_total,
-    building.est_vacant_units,building.vacant_floors].map(value=>value??'산출 불가');
-   location.append(el('span','상가 '+commercial+' · 업소 '+stores+' · 후보층 '+floors,'note vacancy-mobile-counts'));
-   row.insertCell().textContent=estimate;
-   for(const value of [commercial,stores,floors]){
-    const cell=row.insertCell();
-    cell.className='vacancy-extra-column';
-    cell.textContent=value;
+   if(pk===current) link.setAttribute('aria-current','true');
+   link.addEventListener('click',()=>{card.open=true;});
+   const name=el('span',null,'vacancy-bar-name');
+   name.append(el('strong',title),el('span','상가 '+(building.commercial_units??'—')+' · 업소 '+(building.stores_total??'—'),'note'));
+   const scale=el('span',null,'vacancy-bar-scale');
+   if(estimate!=null){
+    const fill=el('span',null,'vacancy-bar-fill');
+    fill.style.width='calc((100% - 3.5em) * '+estimate/maximum+')';
+    fill.setAttribute('aria-hidden','true');
+    scale.append(fill);
    }
-   return {card,show};
-  });
-  tableWrap.append(table);
-  root.replaceChildren(overview,tableWrap);
-  if(controls.length>5){
+   scale.append(el('span',estimate??'산출 불가','vacancy-bar-value'));
+   link.append(name,scale);
+   item.append(link);
+   chart.append(item);
+  }
+  root.replaceChildren(overview,chart);
+  if(buildings.length>10){
    const toggle=el('button','모두 보기','vacancy-toggle');
    toggle.type='button';
-   toggle.setAttribute('aria-controls',cards.id);
+   toggle.setAttribute('aria-controls',chart.id);
    toggle.setAttribute('aria-expanded','false');
    toggle.addEventListener('click',()=>{
     const expand=toggle.getAttribute('aria-expanded')==='false';
     toggle.setAttribute('aria-expanded',String(expand));
-    toggle.textContent=expand?'상위 5곳만 보기':'모두 보기';
-    for(const {card,show} of controls.slice(5)){
-     if(expand) show();
-     else card.hidden=true;
-    }
+    toggle.textContent=expand?'상위 10곳만 보기':'모두 보기';
+    for(const item of [...chart.children].slice(10)) item.hidden=!expand;
    });
    root.append(toggle);
   }
   root.append(cards);
-  controls.slice(0,5).forEach(({show})=>show());
-  const linked=controls.find(({card})=>'#'+card.id===location.hash);
-  if(linked){
-   linked.show();
-   linked.card.scrollIntoView();
-  }
+  const openLinked=()=>{
+   const linked=controls.get(location.hash.slice(1));
+   if(!linked) return;
+   linked.card.open=true;
+   requestAnimationFrame(()=>{
+    linked.headline.focus({preventScroll:true});
+    linked.card.scrollIntoView();
+   });
+  };
+  window.addEventListener('hashchange',openLinked);
+  openLinked();
+  return current&&buildings.some(building=>building.mgmBldrgstPk===current)
+   ? await readBuilding(current).catch(()=>null) : null;
  }catch{
   root.textContent='산출 불가';
  }
 }
-loadVacancy();
-function evidencePanel(x,d){
- const contributions=x.axis_contributions||{};
- const details=x.axis_detail||{};
- const axes=Object.keys(AXLAB).sort((a,b)=>Math.abs(contributions[b]||0)-Math.abs(contributions[a]||0));
- const max=Math.max(...axes.map(k=>Math.abs(contributions[k]||0)),0.0001);
- const rows=axes.map(k=>{
-  const value=contributions[k]||0, detail=details[k]||{input_label:'데이터 없음',source_type:'missing'};
-  const badge=SOURCE_BADGE[detail.source_type]||SOURCE_BADGE.missing;
-  const label=d.units_are_sample===false&&k==='supply_gap'?'건물 내 공급 분포':AXSHORT[k];
-  return '<div class="axis-detail"><div><div class="axis-name">'+label+'</div><div class="axis-input">'+detail.input_label+' <span class="tag '+badge[0]+'">'+badge[1]+'</span></div></div>'+
-   '<div class="axis-bar"><div class="axis-fill" style="width:'+(Math.abs(value)/max*100).toFixed(1)+'%;background:'+(value>=0?'var(--vh)':'var(--l)')+'"></div></div>'+
-   '<div class="axis-value">'+(value>=0?'+':'')+value.toFixed(4)+'</div>'+
-   '<div class="basis">'+(detail.basis||'데이터 없음')+'</div></div>';
- }).join('');
- const raw=typeof x.raw==='number'?x.raw:NaN;
- return '<div class="evidence">'+(x.cross_judgment==='trap'?'<div class="trap-note">공급은 비었지만 배후수요가 낮아 감점됨</div>':'')+rows+
-  '<div class="formula">raw '+(Number.isFinite(raw)?raw.toFixed(4):'데이터 없음')+' → (raw+1)/2 × 100 = '+x.score+'점</div></div>';
+function renderRecommendations(data,sample){
+ const units=data.units;
+ const grouped=new Map();
+ const kpis=document.getElementById('kv');
+ const detail=document.getElementById('room-detail-content');
+ const detailHeading=document.getElementById('room-detail-heading');
+ const filters=document.getElementById('floor-filters');
+ const unitList=document.getElementById('units');
+ const more=document.getElementById('room-more');
+ const roomTable=unitList.closest('table');
+ more.addEventListener('click',()=>{
+  roomTable.classList.add('show-all');
+  unitList.rows[10]?.querySelector('button')?.focus();
+  more.hidden=true;
+ });
+ const floorLabel=floor=>floor==null?'층 미확인':floor<0?'지하 '+Math.abs(floor)+'층':floor+'층';
+ const consecutive=(list,value)=>{
+  const ranges=[];
+  for(const floor of list){
+   const label=value(floor);
+   const previous=ranges.at(-1);
+   if(previous&&Number.isInteger(floor)&&previous.last===floor-1&&previous.label===label) previous.last=floor;
+   else ranges.push({first:floor,last:floor,label});
+  }
+  return ranges.map(({first,last,label})=>({
+   floor:first===last?floorLabel(first):first>0?first+'~'+last+'층':floorLabel(first)+'~'+floorLabel(last),
+   label
+  }));
+ };
+ const roomLabel=unit=>unit.unit_id+'호';
+ const el=(tag,value,classes)=>{
+  const node=document.createElement(tag);
+  if(value!=null) node.textContent=value;
+  if(classes) node.className=classes;
+  return node;
+ };
+ const button=label=>{
+  const node=el('button',label);
+  node.type='button';
+  return node;
+ };
+ const shade=(node,ratio)=>{
+  node.style.setProperty('--room-bg',ratio===0?'#edf2f6':'color-mix(in srgb, var(--vh) '+(ratio*100)+'%, #e6f0f8)');
+  node.style.setProperty('--room-text',ratio>=0.72?'#fff':'#14283a');
+ };
+ const recommended=units.filter(unit=>unit.ranked.length);
+ const realAxes=Object.values(data.axis_sources).filter(axis=>axis.type==='real').length;
+ const reasons=new Map();
+ for(const unit of units){
+  if(!grouped.has(unit.floor)) grouped.set(unit.floor,[]);
+  grouped.get(unit.floor).push(unit);
+  if(!unit.ranked.length){
+   const unitReasons=new Set(unit.excluded.flatMap(item=>item.reasons));
+   for(const reason of unitReasons) reasons.set(reason,(reasons.get(reason)||0)+1);
+  }
+ }
+ const commonReason=[...reasons].sort((a,b)=>b[1]-a[1])[0];
+ const kpi=(label,value,caption)=>{
+  const tile=el('div',null,'dashboard-kpi');
+  tile.append(el('span',label),el('strong',value));
+  if(caption) tile.append(el('span',caption));
+  kpis.append(tile);
+  return tile;
+ };
+ kpi(sample?'후보 호실 · 샘플':'후보 층 실측 호실 수',units.length);
+ kpi('추천 산출 호실 수',recommended.length);
+ kpi('추천 없음 호실 수',units.length-recommended.length,commonReason?.[0]);
+ const confidence=kpi('실데이터 신뢰도',data.confidence_real.toFixed(2));
+ const meter=el('meter');
+ meter.max=1;
+ meter.value=data.confidence_real;
+ meter.setAttribute('aria-label','실데이터 신뢰도');
+ confidence.append(meter,el('span',Object.keys(AXW).length+'축 중 '+realAxes+'축 확보'));
+ const loc=data.project.location;
+ const coordinates=Number.isFinite(loc?.lat)&&Number.isFinite(loc?.lon)
+  ? loc.lat.toFixed(5)+', '+loc.lon.toFixed(5) : '미확보';
+ document.getElementById('overview-meta').textContent='좌표 '+coordinates+' · 생성 '+(data.generated_at||'').slice(0,19).replace('T',' ');
+
+ const floors=[...grouped.keys()].sort((a,b)=>(b??-Infinity)-(a??-Infinity));
+ const ascending=[...floors].reverse();
+ const floorStates=new Map(floors.map(floor=>[floor,grouped.get(floor).find(unit=>unit.floor_status)?.floor_status]));
+ const floorBadges={
+  vacant_candidate_floor:['공실 후보 층','floor-candidate'],
+  partial:['일부 점유 추정','floor-partial'],
+  occupied_full:['전체 점유 추정','t-real'],
+  unknown:['확인 불가','t-missing']
+ };
+ const mostFrequent=floor=>{
+  const counts=new Map();
+  for(const unit of grouped.get(floor)){
+   const category=unit.ranked[0]?.category;
+   if(category) counts.set(category,(counts.get(category)||0)+1);
+  }
+  return [...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ko'))[0]?.[0]||null;
+ };
+ const ranges=consecutive(ascending,mostFrequent);
+ const leading=ranges.filter(range=>range.label).map(range=>range.floor+' '+range.label);
+ const noRecommendations=ranges.filter(range=>!range.label).map(range=>range.floor);
+ if(ranges.length){
+  const conclusion=document.getElementById('dashboard-conclusion');
+  const notes=[];
+  if(leading.length) notes.push(leading.join(' · ')+' 추천이 가장 많습니다');
+  if(noRecommendations.length) notes.push(noRecommendations.join('·')+'은 추천 업종 없음');
+  conclusion.textContent=notes.join(' — ');
+  conclusion.hidden=false;
+ }
+ const candidates=ascending.filter(floor=>floorStates.get(floor)==='vacant_candidate_floor');
+ if(!sample&&[...floorStates.values()].some(Boolean)){
+  const note=document.getElementById('dashboard-candidates');
+  note.textContent='공실 후보 층: '+(candidates.map(floorLabel).join('·')||'없음')+' (층 단위 추정)';
+  note.hidden=false;
+  for(const badge of document.querySelectorAll('[data-floor-legend]')) badge.hidden=false;
+ }
+ const floorCountLabels=new Map();
+ const categoryCounts=new Map();
+ const floorButtons=new Map(), roomButtons=new Map(), mapButtons=[];
+ const updateFade=rooms=>rooms.parentElement.classList.toggle(
+  'can-scroll-right',rooms.scrollWidth-rooms.clientWidth-rooms.scrollLeft>1
+ );
+ const roomStripObserver=new ResizeObserver(entries=>{
+  for(const {target} of entries) updateFade(target);
+ });
+ let activeFloor, activeCategory;
+ let selected=units.reduce((best,unit)=>!best||(unit.ranked[0]?.score??-1)>(best.ranked[0]?.score??-1)?unit:best,null);
+ for(const floor of floors){
+  const row=el('div',null,'dashboard-floor');
+  const floorHeading=el('h3',floorLabel(floor));
+  const state=floorStates.get(floor);
+  const badge=floorBadges[state];
+  if(badge) floorHeading.append(el('span',badge[0],'tag '+badge[1]));
+  if(state==='vacant_candidate_floor') row.classList.add('dashboard-floor-candidate');
+  const countsLabel=el('span',null,'dashboard-floor-count');
+  countsLabel.hidden=true;
+  floorCountLabels.set(floor,countsLabel);
+  floorHeading.append(countsLabel);
+  const rooms=el('div',null,'dashboard-rooms');
+  for(const unit of grouped.get(floor)){
+   const best=unit.ranked[0];
+   const tile=button();
+   if(Number.isFinite(unit.area_m2)&&unit.area_m2>0) tile.style.flexGrow=unit.area_m2;
+   else tile.style.flex='0 0 auto';
+   const number=el('strong',unit.unit_id);
+   number.append(el('span','호','room-suffix'));
+   tile.append(number);
+   if(best) tile.append(el('span',best.category));
+   tile.title=floorLabel(floor)+' '+roomLabel(unit)+' · '+(best?best.category+' '+best.score+'점':'추천 없음');
+   tile.setAttribute('aria-label',tile.title);
+   if(best) shade(tile,best.score/100);
+   else tile.classList.add('dashboard-hatch');
+   tile.addEventListener('click',()=>{
+    if(!matchesFilter(unit)) setFilter(undefined,undefined);
+    selectRoom(unit,true);
+   });
+   roomButtons.set(unit,tile);
+   rooms.append(tile);
+   for(const item of unit.ranked.slice(0,3)){
+    if(!categoryCounts.has(item.category)) categoryCounts.set(item.category,new Map());
+    const counts=categoryCounts.get(item.category);
+    counts.set(floor,(counts.get(floor)||0)+1);
+   }
+  }
+  const strip=el('div',null,'dashboard-room-strip');
+  strip.append(rooms);
+  rooms.addEventListener('scroll',()=>updateFade(rooms),{passive:true});
+  roomStripObserver.observe(rooms);
+  row.append(floorHeading,strip);
+  document.getElementById('building-section').append(row);
+ }
+ if(!sample) vacancyData.then(vacancy=>{
+  for(const {floor,stores_on_floor,commercial_units} of vacancy?.floors||[]){
+   const label=floorCountLabels.get(floor);
+   if(label&&Number.isFinite(stores_on_floor)&&Number.isFinite(commercial_units)){
+    label.textContent='영업 업소 '+stores_on_floor+' / 상가 호실 '+commercial_units;
+    label.hidden=false;
+   }
+  }
+ });
+
+ const mapHost=document.getElementById('recommendation-map');
+ const mapFloors=floors.filter(floor=>[...categoryCounts.values()].some(counts=>counts.has(floor)));
+ const hiddenFloors=ascending.filter(floor=>!mapFloors.includes(floor));
+ if(hiddenFloors.length){
+  const note=document.getElementById('heat-hidden-floors');
+  note.textContent=consecutive(hiddenFloors,()=>null).map(range=>range.floor).join('·')+': 추천 업종 없음';
+  note.hidden=false;
+ }
+ if(mapFloors.length){
+  const table=el('table',null,'dashboard-heat');
+  const header=table.createTHead().insertRow();
+  for(const label of ['업종',...mapFloors.map(floorLabel)]){
+   const cell=el('th',label);
+   cell.scope='col';
+   header.append(cell);
+  }
+  const peak=Math.max(...[...categoryCounts.values()].flatMap(counts=>[...counts.values()]));
+  const body=table.createTBody();
+  for(const category of [...categoryCounts.keys()].sort((a,b)=>a.localeCompare(b,'ko'))){
+   const row=body.insertRow();
+   const heading=el('th',category);
+   heading.scope='row';
+   row.append(heading);
+   for(const floor of mapFloors){
+    const count=categoryCounts.get(category).get(floor)||0;
+    const target=row.insertCell();
+    if(!count){
+     target.className='heat-empty';
+     target.setAttribute('aria-label','0호');
+     continue;
+    }
+    const cell=button(count);
+    shade(cell,count/peak);
+    cell.setAttribute('aria-label',category+' · '+floorLabel(floor)+' · '+count+'호');
+    cell.addEventListener('click',()=>{
+     setFilter(floor,category);
+     document.getElementById('recommendation-heading').focus();
+    });
+    mapButtons.push({cell,floor,category});
+    target.append(cell);
+   }
+  }
+  mapHost.append(table);
+ }else{
+  mapHost.textContent='표시할 추천 업종이 없습니다.';
+ }
+
+ for(const floor of [undefined,...floors]){
+  const chip=button(floor===undefined?'전체':floorLabel(floor));
+  chip.addEventListener('click',()=>setFilter(floor,undefined));
+  floorButtons.set(floor,chip);
+  filters.append(chip);
+ }
+ document.getElementById('recommendation-basis').textContent=sample
+  ? '샘플 호실과 목업 축이 포함된 추천입니다.'
+  : realAxes===1&&data.axis_sources.supply_gap?.type==='real'
+   ? '모든 점수는 건물 내 업종 분포 1축 기준 — 배후수요·시너지·추세 데이터 없음, 호실 간 차이는 면적·층 조건뿐, 공실 여부는 층 단위 추정'
+   : '확보된 축을 사용한 추천입니다. 공실 여부는 층 단위 추정입니다.';
+
+ function matchesFilter(unit){
+  return (activeFloor===undefined||unit.floor===activeFloor)&&
+   (activeCategory===undefined||unit.ranked.slice(0,3).some(item=>item.category===activeCategory));
+ }
+ function setFilter(floor,category){
+  activeFloor=floor;
+  activeCategory=category;
+  const visible=units.filter(matchesFilter);
+  if(!visible.includes(selected)) selected=visible[0]||null;
+  for(const [key,chip] of floorButtons) chip.setAttribute('aria-pressed',String(floor===key));
+  for(const item of mapButtons) item.cell.setAttribute('aria-pressed',String(item.floor===floor&&item.category===category));
+  document.getElementById('room-filter-status').textContent=(floor===undefined?'전체 층':floorLabel(floor))+
+   (category?' · '+category+' 1~3순위':'')+' · '+visible.length+'호';
+  unitList.replaceChildren();
+  roomTable.classList.remove('show-all');
+  more.hidden=visible.length<=10;
+  more.textContent='나머지 '+(visible.length-10)+'개 더 보기';
+  for(const [index,unit] of visible.entries()){
+   const row=unitList.insertRow();
+   if(index>=10) row.classList.add('dashboard-extra-row');
+   const link=button(roomLabel(unit));
+   link.addEventListener('click',()=>selectRoom(unit,true));
+   row.addEventListener('click',event=>{
+    if(!link.contains(event.target)) selectRoom(unit,true);
+   });
+   row.insertCell().append(link);
+   for(const value of [floorLabel(unit.floor),unit.area_m2??'미확인',unit.ranked[0]?.category||'추천 없음',
+                       unit.ranked[0]?.score??'—',unit.ranked.length,unit.excluded.length]){
+    row.insertCell().textContent=value;
+   }
+  }
+  if(!visible.length){
+   const cell=unitList.insertRow().insertCell();
+   cell.colSpan=roomTable.tHead.rows[0].cells.length;
+   cell.textContent='조건에 맞는 호실이 없습니다.';
+  }
+  selectRoom(selected,false);
+ }
+ function selectRoom(unit,focus){
+  selected=unit;
+  for(const [room,tile] of roomButtons) tile.setAttribute('aria-pressed',String(room===unit));
+  const visible=units.filter(matchesFilter);
+  for(const [index,row] of [...unitList.rows].entries()){
+   const current=unit!==null&&visible[index]===unit;
+   row.classList.toggle('is-selected',current);
+   row.querySelector('button')?.setAttribute('aria-pressed',String(current));
+  }
+  detail.replaceChildren();
+  if(!unit){
+   detail.append(el('p','표시할 호실이 없습니다.'));
+   return;
+  }
+  const badge=el('span',sample?'샘플':'실측 호실','tag '+(sample?'t-mock':'t-real'));
+  const meta=el('p',roomLabel(unit)+' · '+floorLabel(unit.floor)+' · '+(unit.area_m2==null?'면적 미확인':unit.area_m2+'㎡')+' ');
+  meta.append(badge);
+  detail.append(meta);
+  if(!sample){
+   const state={partial:'일부 점유 추정 층',vacant_candidate_floor:'공실 후보 층'};
+   detail.append(el('p',(unit.purpose||'용도 미확인')+' · '+(state[unit.floor_status]||'층 상태 미확인'),'note'));
+  }
+  if(unit.ranked.length){
+   const ranks=el('ol',null,'dashboard-ranks');
+   for(const item of unit.ranked){
+    const row=el('li');
+    const label=el('div',null,'dashboard-rank-label');
+    label.append(el('strong',item.category),el('span',item.score+'점'));
+    const bar=el('progress');
+    bar.max=100;
+    bar.value=item.score;
+    bar.setAttribute('aria-label',item.category+' 추천 점수');
+    row.append(label,bar);
+    if(item.warnings?.length){
+     const warnings=el('div',null,'dashboard-warnings');
+     for(const warning of item.warnings) warnings.append(el('span',warning,'dashboard-warning'));
+     row.append(warnings);
+    }
+    ranks.append(row);
+   }
+   detail.append(ranks);
+  }else{
+   detail.append(el('p','층·면적 조건을 충족한 추천 업종이 없습니다.'));
+  }
+  if(unit.excluded.length){
+   const fold=el('details');
+   const reasons=el('ul',null,'dashboard-exclusions');
+   for(const item of unit.excluded) reasons.append(el('li',item.category+' · '+item.reasons.join(' · ')));
+   fold.append(el('summary','물리조건 배제 '+unit.excluded.length+'개'),reasons);
+   detail.append(fold);
+  }
+  if(focus) detailHeading.focus();
+ }
+ setFilter(undefined,undefined);
 }
+
 const projectSelect=document.getElementById('project-select');
 const projectURL=new URL(location.href);
 const measuredProject=projectURL.searchParams.get('project')==='geumo-cheongsa50';
+const vacancyData=loadVacancy();
 projectSelect.value=measuredProject?'geumo-cheongsa50':'';
 projectSelect.addEventListener('change',()=>{
  if(projectSelect.value) projectURL.searchParams.set('project',projectSelect.value);
@@ -411,74 +787,49 @@ fetch(measuredProject?'projects/geumo-cheongsa50/scenario_result.json':'scenario
    '건축물대장 조회로 실측 호실을 확보해야 이 점수들이 의미를 갖습니다. (건축물대장 API 키 미확보)<br><br>':'')+
   '<b>⚠ 이 결과의 '+mocks.length+'개 축은 목업(가정치)입니다 — 현장 조사 결과가 아닙니다.</b><br>'+
   '목업 축: '+mocks.join(' · ')+'<br>'+d.disclaimer;
- document.getElementById('kv').innerHTML=
-  '<div><span>좌표</span>'+(p.location&&p.location.lat?p.location.lat.toFixed(5)+', '+p.location.lon.toFixed(5)+' <span class="tag t-real">실데이터</span>':'미확보')+'</div>'+
-  '<div><span>'+(measuredProject?'후보 층의 실측 호실':'공실 호실')+'</span>'+d.units.length+'개</div>'+
-  (measuredProject?'<div><span>추천 산출 호실</span>'+d.units.filter(u=>u.ranked.length).length+'개</div>':'')+
-  '<div><span>생성</span>'+(d.generated_at||'').slice(0,19).replace('T',' ')+'</div>';
- document.getElementById('axes').innerHTML=Object.entries(d.axis_sources).map(([k,v])=>
-  '<div class="ax"><div class="n">'+AXLAB[k]+'</div>'+
-  '<span class="tag '+(SOURCE_BADGE[v.type]||SOURCE_BADGE.missing).join('">')+'</span>'+
-  '<div class="w">가중치 '+(AXW[k]*100).toFixed(0)+'%'+(v.file?'<br>'+v.file.split('/').pop():'')+'</div></div>').join('');
- document.getElementById('conf').innerHTML=
-  '<div><div class="big" style="color:var(--l)">'+d.confidence_real.toFixed(2)+'</div><div class="lab">실데이터 기준 신뢰도</div></div>'+
-  (measuredProject?'':'<div><div class="big" style="color:var(--mut)">'+d.confidence_with_mockup.toFixed(2)+'</div><div class="lab">목업 포함(참고용)</div></div>');
- document.getElementById('disc').textContent=measuredProject?'공급 축은 건물 내 업종 분포를 사용합니다. 점수는 확보된 축 기준이며 급배수·후드·주차는 현장 확인이 필요합니다.':
-  '※ 목업을 넣어도 실데이터 신뢰도는 올라가지 않습니다. A·B축 실데이터가 확보되면 0.22 → 1.00이 됩니다.';
+ const weights=Object.keys(AXW);
+ const axes=document.getElementById('axes');
+ axes.style.setProperty('--axis-columns',weights.map(key=>'minmax(0,'+AXW[key]+'fr)').join(' '));
+ for(const key of weights){
+  const source=d.axis_sources[key];
+  const [css,label]=SOURCE_BADGE[source?.type]||SOURCE_BADGE.missing;
+  const segment=document.createElement('div');
+  segment.className='dashboard-axis '+(css==='t-missing'?'dashboard-hatch':css);
+  segment.style.setProperty('--axis-weight',Math.round(AXW[key]*100)+'%');
+  segment.innerHTML='<b>'+AXLAB[key]+'</b><span>'+Math.round(AXW[key]*100)+'% · '+label+'</span>'+
+   '<span class="dashboard-axis-track" aria-hidden="true"><span class="dashboard-axis-fill"></span></span>';
+  if(source?.basis||source?.file) segment.title=[source.basis,source.file].filter(Boolean).join(' · ');
+  axes.append(segment);
+ }
  const a=d.activation_summary;
- document.getElementById('sum').innerHTML=measuredProject?'':(
+ const hasDemand=['real','mockup'].includes(d.axis_sources.demand_fit?.type);
+ if(!hasDemand){
+  const note=document.getElementById('axes-note');
+  note.textContent=a.note||'배후수요 데이터가 없어 수요와 공급을 교차 판정할 수 없습니다.';
+  note.hidden=false;
+ }
+ document.getElementById('sum').innerHTML=!hasDemand?'':(
   '<div class="sbox s-op"><div class="t">기회 — 수요 있고 공급 없음</div><div class="v">'+(a.opportunity_categories.join(', ')||'없음')+'</div></div>'+
   '<div class="sbox s-tr"><div class="t">함정 — 공급 없으나 수요도 없음</div><div class="v">'+(a.trap_categories.join(', ')||'없음')+'</div></div>'+
   '<div class="sbox s-sa"><div class="t">포화 — 이미 충분</div><div class="v">'+(a.saturated_categories.join(', ')||'없음')+'</div></div>');
  document.getElementById('sumnote').textContent=a.note;
- const allRanked=new Map();
- d.units.forEach(u=>u.ranked.forEach(x=>{
-  const previous=allRanked.get(x.category);
-  if(!previous||x.score>previous.score)allRanked.set(x.category,x);
- }));
- const excludedEverywhere=d.units.length?d.units[0].excluded.filter(e=>
-  d.units.every(u=>u.excluded.some(other=>other.category===e.category))):[];
- const quadrantUnit={
-  ranked:Array.from(allRanked.values()),
-  excluded:excludedEverywhere,
-  axis_status:{
-   demand_fit:d.axis_sources.demand_fit&&d.axis_sources.demand_fit.type==='missing'?'missing':'used',
-   supply_gap:d.axis_sources.supply_gap&&d.axis_sources.supply_gap.type==='missing'?'missing':'used'
-  }
- };
- SupplyDemandQuadrant.render(document.getElementById('supply-quadrant'),quadrantUnit,d.axis_sources);
- const supplyOnly=measuredProject&&d.axis_sources.supply_gap.type==='real'&&
-  Object.values(d.axis_sources).filter(axis=>axis.type==='real').length===1;
- if(measuredProject) document.getElementById('units').classList.add('measured');
- document.getElementById('units').innerHTML=d.units.map(u=>
-  '<div class="u"><div class="hd"><div class="id">'+escapeText(u.unit_id)+'호</div>'+
-  '<div class="sz">'+u.floor+'층 · '+(u.area_m2==null?'면적 미확인':u.area_m2+'㎡')+' '+(sampleUnits?'<span class="tag t-mock">샘플</span>':'<span class="tag t-real">실측 호실</span>')+'</div></div>'+
-  (supplyOnly?'<div class="drv">근거: 건물 내 업종 분포 1축 — 배후수요·시너지·추세 데이터 없음, 호실 간 차이는 면적·층 조건뿐</div>':'')+
-  (measuredProject?'<div class="note">'+escapeText(u.purpose||'용도 미확인')+' · '+(u.floor_status==='partial'?'일부 점유 추정 층':u.floor_status==='vacant_candidate_floor'?'공실 후보 층':'층 상태 미확인')+'</div>'+
-    (u.ranked.length?'':'<div class="note">층·면적 조건을 충족한 추천 업종 없음</div>'):'')+
-  '<table>'+u.ranked.slice(0,5).map((x,i)=>
-   '<tr class="rec-row" role="button" tabindex="0" aria-expanded="false" data-detail="detail-'+escapeText(u.unit_id)+'-'+i+'"><td><span class="toggle">▸</span><b>'+x.category+'</b><div class="drv">'+x.top_drivers.map(t=>t.sign+t.text).join(' · ')+'</div></td>'+
-   (supplyOnly?'<td colspan="3" class="drv">공급 공백 점수 '+x.score+' (근거 1/4축)</td>':
-   '<td class="sc">'+x.score+'</td>'+
-   '<td style="width:60px">'+(measuredProject?'<span class="tag t-missing">공급 참고</span>':'<span class="bdg" style="background:'+x.grade.color+'">'+x.grade.actionLabel+'</span>')+'</td>'+
-   '<td style="width:44px"><span class="cj cj-'+x.cross_judgment+'">'+(CJ[x.cross_judgment]||'')+'</span></td>')+'</tr>'+
-   '<tr class="detail-row" id="detail-'+escapeText(u.unit_id)+'-'+i+'" hidden><td colspan="4">'+evidencePanel(x,d)+'</td></tr>').join('')+
-  '</table>'+
-  (u.excluded.length?'<div class="exc"><b>물리조건 배제 '+u.excluded.length+'개</b><br>'+
-   u.excluded.map(e=>e.category+' — '+e.reasons.join(', ')).join('<br>')+'</div>':'')+
-  '</div>').join('');
- document.getElementById('units').addEventListener('click',toggleEvidence);
- document.getElementById('units').addEventListener('keydown',e=>{
-  if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('rec-row')){e.preventDefault();toggleEvidence(e);}
- });
+ if(hasDemand){
+  document.getElementById('activation-summary').hidden=false;
+  const allRanked=new Map();
+  d.units.forEach(u=>u.ranked.forEach(x=>{
+   const previous=allRanked.get(x.category);
+   if(!previous||x.score>previous.score) allRanked.set(x.category,x);
+  }));
+  const excludedEverywhere=d.units.length?d.units[0].excluded.filter(e=>
+   d.units.every(u=>u.excluded.some(other=>other.category===e.category))):[];
+  const quadrant=document.getElementById('supply-quadrant');
+  quadrant.hidden=false;
+  SupplyDemandQuadrant.render(quadrant,{
+   ranked:Array.from(allRanked.values()),
+   excluded:excludedEverywhere,
+   axis_status:{demand_fit:'used',supply_gap:d.axis_sources.supply_gap?.type==='missing'?'missing':'used'}
+  },d.axis_sources);
+ }
+ renderRecommendations(d,sampleUnits);
 }).catch(e=>{document.getElementById('alert').textContent='scenario_result.json 로드 실패: '+e;});
-function toggleEvidence(e){
- const row=e.target.closest('.rec-row');
- if(!row)return;
- const detail=document.getElementById(row.dataset.detail);
- const opening=detail.hidden;
- detail.hidden=!opening;
- row.setAttribute('aria-expanded',String(opening));
- row.querySelector('.toggle').textContent=opening?'▾':'▸';
-}
 </script></body></html>
