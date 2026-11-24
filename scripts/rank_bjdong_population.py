@@ -28,7 +28,9 @@ POPULATION_URL = "https://apis.data.go.kr/1741000/stdgPpltnHhStus/selectStdgPplt
 CODE_URL = "https://apis.data.go.kr/1741000/StanReginCd/getStanReginCdList"
 PRIORITY_DIR = ROOT / "data_raw/vacancy/priority"
 SIDO_PREFIXES = "11 26 27 28 29 30 31 36 41 43 44 46 47 48 50 51 52".split()
-SEJONG = "3600000000"
+SEJONG_SIDO = "3600000000"
+SEJONG = "3611000000"
+PARTIAL_SCHEMA = 2
 
 
 class ApiError(Exception):
@@ -141,18 +143,18 @@ class PopulationAPI:
 
 
 def in_district(code, district):
-    prefix_length = 2 if district == SEJONG else 5
-    return code[:prefix_length] == district[:prefix_length]
+    return code[:5] == district[:5]
 
 
 def discover_sidos(api, errors):
     for query in (None, "0000000000"):
         try:
             sidos = {
-                code: row.get("ctpvNm") or row.get("stdgNm") or ""
+                (SEJONG_SIDO if code == SEJONG else code):
+                    row.get("ctpvNm") or row.get("stdgNm") or ""
                 for row in api.population(query, 1)
-                if (code := region_code(row["stdgCd"])).endswith("00000000")
-                and code != "0000000000"
+                if ((code := region_code(row["stdgCd"])) == SEJONG
+                    or (code.endswith("00000000") and code != "0000000000"))
             }
         except (ApiError, ValueError, KeyError) as exc:
             errors.append({"lv": 1, "stdgCd": query, "reason": safe_reason(exc)})
@@ -163,6 +165,8 @@ def discover_sidos(api, errors):
 
 
 def district_targets(api, sido, sido_name):
+    if sido == SEJONG_SIDO:
+        return {SEJONG: (sido_name or "세종특별자치시", [])}
     districts = {}
     hints = defaultdict(list)
     for row in api.population(sido, 2):
@@ -176,8 +180,6 @@ def district_targets(api, sido, sido_name):
             name = row.get("stdgNm") or row.get("sggNm") or ""
             address = " ".join(part for part in (province, name) if part)
             districts[code] = (row.get("sggNm") or "", address)
-    if sido == SEJONG and not districts:
-        return {sido: (sido_name or "세종특별자치시", [])}
     names = {name for name, _ in districts.values() if name}
     return {code: (address, sorted(set(hints[code])))
             for code, (name, address) in districts.items()
@@ -186,7 +188,7 @@ def district_targets(api, sido, sido_name):
 
 def normalize_dong(row, district, ym):
     code = region_code(row["stdgCd"])
-    if not is_dong(code) or not in_district(code, district):
+    if code[5:8] == "000" or not in_district(code, district):
         return None
     if str(row.get("statsYm", ym)) != ym:
         raise ValueError("통계월 불일치")
@@ -194,29 +196,63 @@ def normalize_dong(row, district, ym):
     households = int(row["hhCnt"])
     if min(population, households) < 0:
         raise ValueError("인구 또는 세대수 범위 오류")
-    return {"stdgCd": code, "ctpvNm": row["ctpvNm"], "sggNm": row["sggNm"],
-            "stdgNm": row["stdgNm"], "population": population, "households": households}
+    name = row["stdgNm"]
+    sgg_name = row.get("sggNm", "") if district == SEJONG else row["sggNm"]
+    kind = "dong" if is_dong(code) and not name.endswith(("읍", "면")) else "eupmyeon"
+    return {"stdgCd": code, "ctpvNm": row["ctpvNm"], "sggNm": sgg_name,
+            "stdgNm": name, "population": population, "households": households,
+            "kind": kind}
 
 
 def fetch_district(api, district, address, hints):
     def lookup(code):
-        return [item for row in api.population(code, 3)
-                if (item := normalize_dong(row, district, api.ym)) is not None]
+        skipped = 0
+        direct = {}
+        aggregated = {}
+        aggregated_li_codes = set()
+        for row in api.population(code, 3):
+            row_code = region_code(row["stdgCd"])
+            if row_code[5:8] == "000" or not in_district(row_code, district):
+                continue
+            if any(row[field] == "" for field in ("totNmprCnt", "hhCnt")):
+                skipped += 1
+                continue
+            item = normalize_dong(row, district, api.ym)
+            if is_dong(row_code):
+                direct.setdefault(row_code, item)
+                continue
+            if row_code in aggregated_li_codes:
+                continue
+            aggregated_li_codes.add(row_code)
+            parent = row_code[:8] + "00"
+            if parent not in aggregated:
+                aggregated[parent] = dict(item, stdgCd=parent, li_count=0,
+                                          population=0, households=0)
+            group = aggregated[parent]
+            group["population"] += item["population"]
+            group["households"] += item["households"]
+            group["li_count"] += 1
+        for parent, item in aggregated.items():
+            if parent in direct:
+                direct[parent]["kind"] = "eupmyeon"
+            else:
+                direct[parent] = item
+        return list(direct.values()), skipped
 
-    rows = lookup(district)
+    rows, skipped = lookup(district)
     for code in hints:
         if rows:
             break
-        rows = lookup(code)
+        rows, skipped = lookup(code)
     if rows:
-        return rows
+        return rows, skipped
     tried = set(hints)
     for code in api.registered_dongs(district, address):
         if code not in tried:
-            rows = lookup(code)
+            rows, skipped = lookup(code)
             if rows:
-                return rows
-    return []
+                return rows, skipped
+    return [], 0
 
 
 def write_json(path, payload):
@@ -237,30 +273,42 @@ def write_json(path, payload):
 def cached_rows(path, district, ym):
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        if data["stats_ym"] != ym or data["stdgCd"] != district:
+        if (data["schema"] != PARTIAL_SCHEMA or data["stats_ym"] != ym
+                or data["stdgCd"] != district):
             return None
         rows = data["items"]
-        if not isinstance(rows, list):
+        skipped = data["skipped_empty_numeric"]
+        if not isinstance(rows, list) or type(skipped) is not int or skipped < 0:
             return None
-        normalized = [
-            normalize_dong(dict(row, totNmprCnt=row["population"], hhCnt=row["households"]),
-                           district, ym)
-            for row in rows
-        ]
-        if any(row is None for row in normalized):
-            return None
+        normalized = []
+        for row in rows:
+            if not is_dong(region_code(row["stdgCd"])) or row["kind"] not in ("dong", "eupmyeon"):
+                return None
+            item = normalize_dong(dict(row, totNmprCnt=row["population"], hhCnt=row["households"]),
+                                  district, ym)
+            if item is None:
+                return None
+            item["kind"] = row["kind"]
+            if "li_count" in row:
+                li_count = row["li_count"]
+                if item["kind"] != "eupmyeon" or type(li_count) is not int or li_count < 1:
+                    return None
+                item["li_count"] = li_count
+            normalized.append(item)
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    return normalized
+    return normalized, skipped
 
 
 def collect_district(api, partial_dir, code, address, hints):
     path = partial_dir / f"{code}.json"
-    rows = cached_rows(path, code, api.ym)
-    if rows is None:
-        rows = fetch_district(api, code, address, hints)
-        write_json(path, {"stats_ym": api.ym, "stdgCd": code, "items": rows})
-    return rows
+    cached = cached_rows(path, code, api.ym)
+    if cached is not None:
+        return cached
+    rows, skipped = fetch_district(api, code, address, hints)
+    write_json(path, {"schema": PARTIAL_SCHEMA, "stats_ym": api.ym, "stdgCd": code,
+                      "items": rows, "skipped_empty_numeric": skipped})
+    return rows, skipped
 
 
 def rank_rows(rows):
@@ -311,7 +359,11 @@ def collect(api, partial_dir, limit_sido=None, workers=4):
         }
         for code, job in district_jobs.items():
             try:
-                rows.extend(job.result())
+                items, skipped = job.result()
+                rows.extend(items)
+                if skipped:
+                    errors.append({"lv": 3, "stdgCd": code,
+                                   "reason": f"숫자 필드가 빈 행 {skipped}개 건너뜀"})
             except (ApiError, OSError, KeyError, TypeError, ValueError) as exc:
                 errors.append({"lv": 3, "stdgCd": code, "reason": safe_reason(exc)})
     return {"generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
