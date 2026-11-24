@@ -173,3 +173,123 @@ def test_medium_category_limit():
     summary = rank_stores.summarize(items + [items[-1]])
     assert len(summary["by_mcls"]) == 20
     assert next(iter(summary["by_mcls"].items())) == ("업종 20", 2)
+
+
+def batch_args(tmp_path, monkeypatch, items):
+    rank_file = tmp_path / "ranks.json"
+    rank_file.write_text(json.dumps({"items": items}), encoding="utf-8")
+    monkeypatch.setattr(rank_stores, "read_key", lambda: KEY)
+    monkeypatch.setattr(rank_stores, "sleep", lambda seconds: None)
+    return [
+        "--rank-file", str(rank_file), "--out-root", str(tmp_path),
+        "--date", "2026-11-24",
+    ], tmp_path / "2026-11-24-top30"
+
+
+def read_report(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_batch_groups_district_and_matches_dong_and_eupmyeon(tmp_path, monkeypatch):
+    eup = "4111725000"
+    args, output = batch_args(tmp_path, monkeypatch, [
+        dict(RANK_ITEM, kind="dong"),
+        dict(RANK_ITEM, rank=5, stdgCd=eup, kind="eupmyeon"),
+        dict(RANK_ITEM, rank=6, stdgCd="4111726000", top30=False),
+    ])
+    rows = [
+        {"bizesId": "dong", "ldongCd": DONG, "flrNo": "1", "extra": "raw"},
+        {"bizesId": "dong-prefix-only", "ldongCd": "4111710301"},
+        {"bizesId": "eup", "ldongCd": eup},
+        {"bizesId": "ri", "ldongCd": "4111725021"},
+        {"bizesId": "ri", "ldongCd": "4111725022"},
+        {"bizesId": "other-eup", "ldongCd": "4111726021"},
+    ]
+    urls = []
+
+    def open_fake(url, *, timeout):
+        urls.append(url)
+        if len(urls) == 1:
+            return respond(rows[:2], total=1001)
+        if len(urls) == 2:
+            return respond(rows[2:], total=1001)
+        return io.StringIO('{"header":{"resultCode":"03"}}')
+
+    monkeypatch.setattr(rank_stores, "urlopen", open_fake)
+    assert rank_stores.main([*args, "--top30"]) == 0
+    assert len(urls) == 3
+    for page, url in enumerate(urls, 1):
+        assert f"divId=signguCd&key=41117&numOfRows=1000&pageNo={page}" in url
+        assert url.endswith(f"&serviceKey={KEY}")
+    raw = read_report(output / "_sgg/41117.json")
+    assert raw["items"] == [*rows[:4], rows[5]]
+    for rank, code, ids in [(4, DONG, ["dong"]), (5, eup, ["eup", "ri"])]:
+        folder = output / f"{rank:04d}-{code}"
+        report = read_report(folder / "stores.json")
+        assert [item["bizesId"] for item in report["items"]] == ids
+        assert all(set(item) == set(rank_stores.STORE_FIELDS) for item in report["items"])
+        assert not (folder / "index.html").exists()
+    summary = read_report(output / "summary.json")
+    assert summary["api_calls"] == 3
+    assert summary["remaining_districts"] == 0
+    assert summary["by_ctpv"] == {"경기도": {"regions": 2, "population": 4000, "count": 3}}
+    assert summary["items"][0]["stores_per_1000"] == 0.5
+    assert summary["items"][0]["has_floor_ratio"] == 1
+    assert "#55A25C" in (output / "index.html").read_text(encoding="utf-8")
+
+
+def test_batch_budget_stops_before_next_district_and_resumes(tmp_path, monkeypatch):
+    other = "4111810300"
+    args, output = batch_args(tmp_path, monkeypatch, [
+        RANK_ITEM, dict(RANK_ITEM, rank=5, stdgCd=other, top30=False),
+    ])
+    calls = []
+
+    def open_fake(url, *, timeout):
+        district = "41117" if "&key=41117&" in url else "41118"
+        calls.append(district)
+        return respond([{"bizesId": district, "ldongCd": DONG if district == "41117" else other}])
+
+    monkeypatch.setattr(rank_stores, "urlopen", open_fake)
+    args += ["--ranks", "4-5", "--max-calls", "3"]
+    assert rank_stores.main(args) == 0
+    assert calls == ["41117"]
+    summary = read_report(output / "summary.json")
+    assert summary["stop_reason"] == "budget"
+    assert summary["stopped_at"] == "41118"
+    assert summary["remaining_districts"] == 1
+    assert not (output / "_sgg/41118.json").exists()
+
+    assert rank_stores.main(args) == 0
+    assert calls == ["41117", "41118"]
+    summary = read_report(output / "summary.json")
+    assert summary["stop_reason"] is None
+    assert summary["remaining_districts"] == 0
+    assert summary["api_calls"] == 2
+    assert summary["run_api_calls"] == 1
+    monkeypatch.setattr(rank_stores, "read_key", lambda: pytest.fail("cached run read credentials"))
+    assert rank_stores.main(args) == 0
+    assert calls == ["41117", "41118"]
+    assert read_report(output / "summary.json")["run_api_calls"] == 0
+
+
+def test_batch_budget_uses_first_page_total_and_remembers_estimate(tmp_path, monkeypatch):
+    args, output = batch_args(tmp_path, monkeypatch, [RANK_ITEM])
+    calls = []
+
+    def open_fake(url, *, timeout):
+        calls.append(url)
+        return respond([{"bizesId": "first", "ldongCd": DONG}], total=2001)
+
+    monkeypatch.setattr(rank_stores, "urlopen", open_fake)
+    args += ["--top30", "--max-calls", "6"]
+    assert rank_stores.main(args) == 0
+    assert len(calls) == 1
+    assert not (output / "_sgg/41117.json").exists()
+    assert rank_stores.main(args) == 0
+    assert len(calls) == 1
+    summary = read_report(output / "summary.json")
+    assert summary["api_calls"] == 1
+    assert summary["run_api_calls"] == 0
+    assert summary["stopped_at"] == "41117"
+    assert summary["remaining_districts"] == 1
