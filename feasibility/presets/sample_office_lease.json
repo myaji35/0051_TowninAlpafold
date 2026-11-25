@@ -1,0 +1,56 @@
+{
+  "meta": {
+    "project_name": "가상 오피스 임대",
+    "asset_type": "office",
+    "scheme": "hold",
+    "purpose": "기존 오피스 임대"
+  },
+  "site": {
+    "address": "가상시 예시동 100-1",
+    "parcels": [
+      {
+        "lot": "100-1",
+        "area_m2": 500,
+        "source": "수기"
+      }
+    ]
+  },
+  "building": {
+    "floors": [
+      {
+        "name": "1층",
+        "level": "above",
+        "area_m2": 330.58,
+        "lease_area_m2": 330.58,
+        "use": "오피스"
+      }
+    ]
+  },
+  "acquisition": {
+    "price": 1000000000,
+    "tax_rate": 0.05
+  },
+  "financing": {
+    "tranches": [
+      {
+        "name": "담보대출",
+        "amount": 500000000,
+        "interest_rate": 0.048
+      }
+    ]
+  },
+  "operation": {
+    "revenue": {
+      "monthly_rent_per_pyeong": 100000,
+      "vacancy": 0.1,
+      "monthly_management_income": 1000000
+    },
+    "monthly_expense": 2000000
+  },
+  "exit": {
+    "method": "cap_rate",
+    "cap_rate": 0.06,
+    "cost_rate": 0.02,
+    "tax_rate": 0.2
+  }
+}

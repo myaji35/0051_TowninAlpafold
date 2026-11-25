@@ -1,0 +1,7 @@
+<response>
+  <header><resultCode>000</resultCode><resultMsg>OK</resultMsg></header>
+  <body><totalCount>2</totalCount><items>
+    <item><umdNm>시험동</umdNm><dealYear>2025</dealYear><dealMonth>1</dealMonth><dealDay>17</dealDay><dealAmount>123,400</dealAmount><plottageAr>182.5</plottageAr><buildingAr>350.2</buildingAr><buildingUse>업무시설</buildingUse></item>
+    <item><umdNm>다른동</umdNm><dealYear>2025</dealYear><dealMonth>1</dealMonth><dealDay>19</dealDay><dealAmount>334,455</dealAmount><buildingAr>480</buildingAr></item>
+  </items></body>
+</response>

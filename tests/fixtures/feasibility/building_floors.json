@@ -1,0 +1,6 @@
+{"response":{"header":{"resultCode":"00"},"body":{"totalCount":4,"items":{"item":[
+  {"flrNoNm":"지하1층","flrGbCd":"10","area":"165","mainPurpsCdNm":"주차장"},
+  {"flrNoNm":"1층","flrGbCd":"20","area":"110","mainPurpsCdNm":"업무시설"},
+  {"flrNoNm":"1층","flrGbCd":"20","area":"40","mainPurpsCdNm":"공용"},
+  {"flrNoNm":"2층","flrGbCd":"20","area":"160","mainPurpsCdNm":"업무시설"}
+]}}}}

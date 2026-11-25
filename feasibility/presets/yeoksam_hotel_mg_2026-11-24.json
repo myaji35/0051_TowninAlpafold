@@ -1,0 +1,200 @@
+{
+  "meta": {
+    "project_name": "역삼역 신축호텔",
+    "date": "2026-11-24",
+    "author": "엠지그룹",
+    "company": "(주)엠지그룹",
+    "purpose": "숙박시설 신축",
+    "asset_type": "hotel",
+    "scheme": "develop"
+  },
+  "site": {
+    "address": "서울 강남구 역삼동 678-8",
+    "parcels": [
+      {
+        "lot": "826-7",
+        "area_m2": 332.9,
+        "official_price_per_m2": 25190000,
+        "source": "수기"
+      }
+    ],
+    "zoning": "일반상업지역",
+    "district_plan": "지구단위계획(테헤란로)",
+    "coverage_limit_pct": 60,
+    "far_base_pct": 800,
+    "far_limit_pct": 880,
+    "height_base_m": 60,
+    "height_limit_m": 90
+  },
+  "building": {
+    "floors": [
+      {
+        "name": "지2",
+        "level": "below",
+        "area_m2": 218,
+        "use": "기계실"
+      },
+      {
+        "name": "지1",
+        "level": "below",
+        "area_m2": 195,
+        "use": "기타부대시설"
+      },
+      {
+        "name": "1층",
+        "level": "above",
+        "area_m2": 70,
+        "use": "로비·라운지"
+      },
+      {
+        "name": "2층",
+        "level": "above",
+        "area_m2": 185,
+        "use": "부대시설"
+      },
+      {
+        "name": "3층",
+        "level": "above",
+        "area_m2": 185,
+        "use": "객실",
+        "rooms": 7
+      },
+      {
+        "name": "4층",
+        "level": "above",
+        "area_m2": 185,
+        "use": "객실",
+        "rooms": 7
+      },
+      {
+        "name": "5층",
+        "level": "above",
+        "area_m2": 185,
+        "use": "객실",
+        "rooms": 7
+      },
+      {
+        "name": "6층",
+        "level": "above",
+        "area_m2": 185,
+        "use": "객실",
+        "rooms": 7
+      },
+      {
+        "name": "7층",
+        "level": "above",
+        "area_m2": 185,
+        "use": "객실",
+        "rooms": 7
+      },
+      {
+        "name": "8층",
+        "level": "above",
+        "area_m2": 185,
+        "use": "객실",
+        "rooms": 7
+      },
+      {
+        "name": "9층",
+        "level": "above",
+        "area_m2": 185,
+        "use": "객실",
+        "rooms": 7
+      },
+      {
+        "name": "10층",
+        "level": "above",
+        "area_m2": 185,
+        "use": "객실",
+        "rooms": 7
+      },
+      {
+        "name": "11층",
+        "level": "above",
+        "area_m2": 185,
+        "use": "객실",
+        "rooms": 7
+      },
+      {
+        "name": "12층",
+        "level": "above",
+        "area_m2": 185,
+        "use": "객실",
+        "rooms": 7
+      },
+      {
+        "name": "13층",
+        "level": "above",
+        "area_m2": 185,
+        "use": "객실",
+        "rooms": 7
+      },
+      {
+        "name": "14층",
+        "level": "above",
+        "area_m2": 185,
+        "use": "객실",
+        "rooms": 4
+      },
+      {
+        "name": "15층",
+        "level": "above",
+        "area_m2": 185,
+        "use": "객실",
+        "rooms": 4
+      }
+    ]
+  },
+  "acquisition": {
+    "price": 20000000000,
+    "tax_rate": 0.05
+  },
+  "construction": {
+    "cost_per_pyeong": 10000000,
+    "area_pyeong": 929.58
+  },
+  "financing": {
+    "tranches": [
+      {
+        "name": "부동산담보대출",
+        "amount": 15000000000,
+        "interest_rate": 0.045
+      },
+      {
+        "name": "관광기금",
+        "amount": 9300000000,
+        "interest_rate": 0.0255
+      }
+    ]
+  },
+  "operation": {
+    "revenue": {
+      "kind": "hotel",
+      "rooms": 85,
+      "adr": 280000,
+      "days": 30,
+      "occupancy": 0.85
+    },
+    "expense_rate": 0.36
+  },
+  "exit": {
+    "method": "price",
+    "price": 60000000000
+  },
+  "declared": {
+    "total_area_m2": 3073,
+    "above_area_m2": 2660,
+    "above_area_pyeong": 804.65,
+    "below_area_pyeong": 124.93,
+    "far_pct": 799.04,
+    "coverage_pct": 55.57,
+    "rooms": 85,
+    "metrics": {
+      "ADR": 240000,
+      "ARR": 280000
+    },
+    "yield_pct": 15.4,
+    "exit_profit": 29700000000,
+    "exit_price_per_pyeong": 595820000
+  }
+}
