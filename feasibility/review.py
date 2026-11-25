@@ -397,7 +397,7 @@ def _tax(purchase, official_total):
                                    "대도시 중과 해당 여부", "지자체 감면 조례")])]
 
 
-def build_review(data, summary, result=None, warnings=None):
+def build_review(data, summary, result=None, warnings=None, address=None):
     """Build the review without requiring a complete or validated project model."""
     site, building, meta = data.get("site") or {}, data.get("building") or {}, data.get("meta") or {}
     refs, result = data.get("references") or {}, result or {}
@@ -407,8 +407,8 @@ def build_review(data, summary, result=None, warnings=None):
     official_total = next(cell for cell in land[0]["cells"] if cell["label"] == "공시지가 총액 (원)")
     purchase = (data.get("acquisition") or {}).get("price")
     reference = refs.get("trade_prices") or {}
-    address = site.get("address")
-    trade = trade_comparison(reference, meta.get("asset_type"), site.get("parcel_address") or address or "")
+    site_address = site.get("address")
+    trade = trade_comparison(reference, meta.get("asset_type"), site.get("parcel_address") or site_address or "")
     trade_source = {"kind": "공공", **{key: reference.get(key) for key in ("status", "source", "fetched_at")}}
     existing = refs.get("existing_building")
     register = building
@@ -425,12 +425,21 @@ def build_review(data, summary, result=None, warnings=None):
         _strategy({**data, "building": register}, result, parcel, (trade, trade_source), year),
         _tax(purchase, official_total),
     )
+    display_address = address or site_address
+    header = [_cell("주소", display_address, ADDRESS_SOURCE, "확보 조건: 주소 입력")]
+    review_warnings = list(warnings or ())
+    if address and site_address and "".join(address.split()) != "".join(site_address.split()):
+        header.append(_cell("입력 자료 주소", site_address, "수기"))
+        review_warnings.append({
+            "code": "C15", "severity": "warn", "message": "입력 주소와 입력 자료(프리셋) 주소가 다름",
+            "declared": site_address, "computed": address,
+        })
+    header.append(_cell("작성일", meta.get("date") or year.isoformat(), METADATA))
     return {
-        "project": meta.get("project_name") or address or "미확보",
-        "header": [_cell("주소", address, ADDRESS_SOURCE, "확보 조건: 주소 입력"),
-                   _cell("작성일", meta.get("date") or year.isoformat(), METADATA)],
+        "project": meta.get("project_name") or display_address or "미확보",
+        "header": header,
         "sections": {title: {"blocks": section} for title, section in zip(TITLES, blocks)},
-        "warnings": warnings or [], "lookup_status": {
+        "warnings": review_warnings, "lookup_status": {
             label: entry for label, entry in (refs.get("lookup_status") or {}).items() if isinstance(entry, dict)
         }, "purchase_price": purchase,
     }

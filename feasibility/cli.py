@@ -90,7 +90,7 @@ def generate(address=None, input_path=None, assumptions=None, registry=None, pho
     if pdf:
         print_pdf(html_path, output / "feasibility.pdf")
     if address:
-        review = build_review(data, summary, None if missing else result, warnings)
+        review = build_review(data, summary, None if missing else result, warnings, address=address)
         review_path = output / "review.html"
         review_path.write_text(render_review(review), encoding="utf-8")
         (output / "review.json").write_text(

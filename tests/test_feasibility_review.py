@@ -219,3 +219,29 @@ def test_review_formats_boolean_and_list_values(mock_lookup):
     cell = review_module._cell("표시 예시", [True, False, "조회 내용"], "수기")
     review["sections"][TITLES[0]]["blocks"].append({"title": "표시 예시", "cells": [cell]})
     assert ">예 / 아니오 / 조회 내용</span>" in render_review(review)
+
+
+def test_review_header_prefers_entered_address_over_preset_without_changing_feasibility(tmp_path, mock_lookup):
+    office = PRESET.with_name("sample_office_lease.json")
+    preset_address = "가상시 예시동 100-1"
+    cli.generate(address=ADDRESS, assumptions=office, out=tmp_path, pdf=False)
+    review = json.loads((tmp_path / "review.json").read_text())
+    header = (tmp_path / "review.html").read_text().split("<header>", 1)[1].split("</header>", 1)[0]
+    assert f'주소</th><td><span class="got" title="입력 주소">{ADDRESS}</span>' in header
+    assert f'입력 자료 주소</th><td><span class="not-got">{preset_address}</span>' in header
+    findings = [warning for warning in review["warnings"] if warning["message"] == "입력 주소와 입력 자료(프리셋) 주소가 다름"]
+    assert len(findings) == 1
+    assert (findings[0]["severity"], findings[0]["declared"], findings[0]["computed"]) == ("warn", preset_address, ADDRESS)
+    legacy = json.loads((tmp_path / "feasibility.json").read_text())
+    assert legacy["property"]["site"]["address"] == preset_address
+    assert findings[0] not in legacy["warnings"]
+    assert "일반상업지역" in _review_section((tmp_path / "review.html").read_text(), TITLES[2])
+
+
+def test_review_addresses_differing_only_in_whitespace_have_no_mismatch(mock_lookup):
+    data = cli.autofill(ADDRESS)
+    data["site"]["address"] = "".join(ADDRESS.split())
+    review = build_review(data, None, address=ADDRESS)
+    assert review["header"][0]["value"] == ADDRESS
+    assert "입력 자료 주소" not in {cell["label"] for cell in review["header"]}
+    assert review["warnings"] == []

@@ -185,3 +185,21 @@
 - /Volumes/GH_APFS/0051_TowninAlpafold/feasibility/autofill.py
 - /Volumes/GH_APFS/0051_TowninAlpafold/feasibility/fetch.py
 - /Volumes/GH_APFS/0051_TowninAlpafold/feasibility/zoning_rules.py
+
+## 사용법
+
+저장소 루트에서 주소를 입력해 기존 자료표와 8절 검토 양식을 생성한다.
+
+```bash
+python3.12 -m feasibility.cli --address "서울특별시 강남구 역삼동 678-8"
+```
+
+선택 입력은 `--assumptions feasibility/presets/yeoksam_hotel_mg_2026-11-24.json`과 `--registry /path/to/registry.pdf`로 전달한다. HTML과 JSON만 필요하면 `--no-pdf`를 붙인다. 기존 `--input` 모드는 `feasibility.*`만 생성한다.
+
+웹 화면은 저장소 루트에서 실행한다.
+
+```bash
+python3.12 -m feasibility.web --port 8765
+```
+
+브라우저에서 `http://127.0.0.1:8765`를 열어 주소를 입력한다. 프리셋과 등기부 PDF(최대 20MB)는 선택 사항이다. 생성 후 화면에서 검토 양식을 미리 보거나 PDF를 내려받을 수 있다. 서버는 로컬 주소에만 바인딩한다. 업로드 원본은 `data_raw/feasibility/uploads/`, 산출물은 `data_raw/feasibility/out/` 아래에 저장한다.
