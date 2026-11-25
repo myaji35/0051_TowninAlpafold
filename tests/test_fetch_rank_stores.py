@@ -180,6 +180,12 @@ def batch_args(tmp_path, monkeypatch, items):
     rank_file.write_text(json.dumps({"items": items}), encoding="utf-8")
     monkeypatch.setattr(rank_stores, "read_key", lambda: KEY)
     monkeypatch.setattr(rank_stores, "sleep", lambda seconds: None)
+    current = {}
+    for item in items:
+        name = f'{item["ctpvNm"]} {item["sggNm"]}'
+        code = item["stdgCd"]
+        current.setdefault(name, {}).update({code[:5] + "00000": name, code: name})
+    monkeypatch.setattr(rank_stores, "current_lookup", lambda key: current.__getitem__)
     return [
         "--rank-file", str(rank_file), "--out-root", str(tmp_path),
         "--date", "2026-11-24",
@@ -293,3 +299,213 @@ def test_batch_budget_uses_first_page_total_and_remembers_estimate(tmp_path, mon
     assert summary["run_api_calls"] == 0
     assert summary["stopped_at"] == "41117"
     assert summary["remaining_districts"] == 1
+
+
+def test_top30_remaps_legacy_cache_and_reuses_mapping(tmp_path, monkeypatch):
+    old = "4159025300"
+    new = "4159325000"
+    bongdam = dict(RANK_ITEM, stdgCd=old, ctpvNm="경기도", sggNm="화성시",
+                   stdgNm="봉담읍", kind="eupmyeon")
+    split = dict(bongdam, rank=5, stdgCd="4159011800", stdgNm="능동", kind="dong")
+    targets = ["4159510300", "4159710100"]
+    args, output = batch_args(tmp_path, monkeypatch, [bongdam, split])
+    (tmp_path / "code_remap.json").write_text(json.dumps({
+        split["stdgCd"]: {"method": "unmapped", "new_stdgCd": None},
+    }), encoding="utf-8")
+    cache = output / "_sgg"
+    cache.mkdir(parents=True)
+    old_cache = {"signguCd": "41590", "district_total": 0, "items": [],
+                 "stdr_ym": None, "api_calls": 1}
+    (cache / "41590.json").write_text(json.dumps(old_cache), encoding="utf-8")
+    lookups = {
+        "봉담읍": {new: "경기도 화성시 효행구 봉담읍", "4159325025": "경기도 화성시 효행구 봉담읍 상리"},
+        "능동": {
+            targets[1]: "경기도 화성시 동탄구 능동",
+            targets[0]: "경기도 화성시 병점구 능동",
+            "1121510200": "서울특별시 광진구 능동",
+        },
+    }
+    monkeypatch.setattr(rank_stores, "current_lookup", lambda key: lookups.__getitem__)
+
+    def open_fake(url, *, timeout):
+        if "&key=41593&" in url:
+            return respond([{"bizesId": "ri-store", "ldongCd": "4159325025"}])
+        target = next(code for code in targets if f"&key={code[:5]}&" in url)
+        return respond([{"bizesId": target, "ldongCd": target},
+                        {"bizesId": "shared", "ldongCd": target}])
+
+    monkeypatch.setattr(rank_stores, "urlopen", open_fake)
+    assert rank_stores.main([*args, "--top30", "--max-calls", "4"]) == 0
+    partial = read_report(output / "summary.json")
+    assert partial["remaining_signgu_codes"] == ["41597"]
+    assert [row["rank_item"]["stdgCd"] for row in partial["items"]] == [old]
+    assert not (output / f'0005-{split["stdgCd"]}/stores.json').exists()
+
+    assert rank_stores.main([*args, "--top30"]) == 0
+    summary = read_report(output / "summary.json")
+    assert summary["remapped_count"] == 2
+    assert summary["unmapped"] == []
+    assert summary["api_calls"] == 4
+    assert summary["run_api_calls"] == 1
+    assert summary["districts"] == summary["completed_districts"] == 3
+    split_row = summary["items"][1]
+    assert split_row["signguCds"] == ["41595", "41597"]
+    split_report = read_report(output / split_row["stores_path"])
+    assert split_report["rank_item"]["store_stdgCds"] == targets
+    assert split_report["api_calls"] == 2
+    assert split_report["count"] == 3
+    assert {row["bizesId"] for row in split_report["items"]} == {*targets, "shared"}
+    assert read_report(tmp_path / "code_remap.json")[split["stdgCd"]] == {
+        "new_stdgCds": targets, "method": "split",
+    }
+    assert summary["items"][0]["signguCd"] == "41593"
+    report = read_report(output / f"0004-{old}/stores.json")
+    assert report["rank_item"] == dict(bongdam, store_stdgCd=new, remap_method="name")
+    assert [item["bizesId"] for item in report["items"]] == ["ri-store"]
+    assert read_report(cache / "41590.json") == old_cache
+    assert read_report(tmp_path / "code_remap.json")[old] == {
+        "new_stdgCd": new, "new_address": lookups["봉담읍"][new], "method": "name",
+    }
+
+    monkeypatch.setattr(rank_stores, "read_key", lambda: pytest.fail("cached run read credentials"))
+    assert rank_stores.main([*args, "--top30"]) == 0
+    assert read_report(output / "summary.json")["run_api_calls"] == 0
+
+
+def test_top30_remaps_new_nodata_in_same_run(tmp_path, monkeypatch):
+    item = dict(RANK_ITEM, stdgCd="2826012200", ctpvNm="인천광역시",
+                sggNm="서구", stdgNm="청라동", kind="dong")
+    args, output = batch_args(tmp_path, monkeypatch, [item])
+    new = "2827511100"
+    lookups = {
+        "인천광역시 서구": {
+            "2826000000": "인천광역시 서구",
+            item["stdgCd"]: "인천광역시 서구 청라동",
+        },
+        "청라동": {new: "인천광역시 서해구 청라동"},
+    }
+    monkeypatch.setattr(rank_stores, "current_lookup", lambda key: lookups.__getitem__)
+    calls = []
+
+    def open_fake(url, *, timeout):
+        if "&key=28260&" in url:
+            calls.append("28260")
+            return io.StringIO('{"header":{"resultCode":"03"}}')
+        assert "&key=28275&" in url
+        calls.append("28275")
+        return respond([{"bizesId": "cheongna", "ldongCd": new}])
+
+    monkeypatch.setattr(rank_stores, "urlopen", open_fake)
+    assert rank_stores.main([*args, "--top30"]) == 0
+    assert calls == ["28260", "28275"]
+    summary = read_report(output / "summary.json")
+    assert summary["remapped_count"] == 1
+    assert summary["api_calls"] == summary["run_api_calls"] == 2
+    assert summary["items"][0]["count"] == 1
+
+
+def test_ranks_applies_saved_remap_and_updates_summary(tmp_path, monkeypatch):
+    new_code = "4159325000"
+    changed = dict(RANK_ITEM, kind="eupmyeon", stdgCd="4159025300")
+    current = dict(RANK_ITEM, rank=5)
+    failed = dict(RANK_ITEM, rank=6, stdgCd="4111710400")
+    args, output = batch_args(tmp_path, monkeypatch, [changed, current, failed])
+    output.mkdir()
+    (output / "summary.json").write_text(json.dumps({
+        "verified_current_codes": ["4111700000"],
+        "remapped_count": 9,
+        "unmapped": [current],
+    }), encoding="utf-8")
+    reason = "법정동 코드 조회 실패 (HTTP 503)"
+    (tmp_path / "code_remap.json").write_text(json.dumps({
+        changed["stdgCd"]: {"method": "name", "new_stdgCd": new_code},
+        current["stdgCd"]: {"method": "current", "new_stdgCd": current["stdgCd"]},
+        failed["stdgCd"]: {"method": "unmapped", "new_stdgCd": None, "reason": reason},
+    }), encoding="utf-8")
+    monkeypatch.setattr(rank_stores, "current_lookup", lambda key: pytest.fail("ranks queried codes"))
+    monkeypatch.setattr(rank_stores, "urlopen", lambda url, *, timeout: respond(
+        [{"bizesId": "remapped", "ldongCd": new_code}] if "&key=41593&" in url else []
+    ))
+
+    assert rank_stores.main([*args, "--ranks", "4-6"]) == 0
+
+    summary = read_report(output / "summary.json")
+    assert summary["verified_current_codes"] == ["4111700000", current["stdgCd"]]
+    assert summary["remapped_count"] == 1
+    assert summary["unmapped"] == [dict(failed, reason=reason)]
+    assert summary["items"][0]["signguCd"] == "41593"
+    assert summary["items"][0]["count"] == 1
+    assert reason in (output / "index.html").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("targets", [None, ["4159710400", "4159711600"]])
+def test_manual_remap_overrides_automatic_mapping(tmp_path, monkeypatch, targets):
+    old = "4159012900"
+    item = dict(RANK_ITEM, stdgCd=old, sggNm="화성시", stdgNm="오산동", kind="dong")
+    args, output = batch_args(tmp_path, monkeypatch, [item])
+    (tmp_path / "code_remap.json").write_text(json.dumps({
+        old: {"method": "name", "new_stdgCd": "4159510300"},
+    }), encoding="utf-8")
+    if targets is not None:
+        (tmp_path / "code_remap_manual.json").write_text(json.dumps({
+            old: {"method": "manual", "new_stdgCds": targets},
+        }), encoding="utf-8")
+    else:
+        targets = ["4159710400", "4159711500"]
+    monkeypatch.setattr(rank_stores, "current_lookup", lambda key: pytest.fail("manual mapping queried codes"))
+
+    def open_fake(url, *, timeout):
+        assert "&key=41597&" in url
+        return respond([{"bizesId": code, "ldongCd": code} for code in targets])
+
+    monkeypatch.setattr(rank_stores, "urlopen", open_fake)
+    assert rank_stores.main([*args, "--top30"]) == 0
+    summary = read_report(output / "summary.json")
+    assert summary["remapped_count"] == summary["run_api_calls"] == 1
+    report = read_report(output / summary["items"][0]["stores_path"])
+    assert report["rank_item"]["remap_method"] == "manual"
+    assert report["rank_item"]["store_stdgCds"] == targets
+    assert [row["bizesId"] for row in report["items"]] == targets
+
+
+@pytest.mark.parametrize("separate_district", [False, True])
+def test_remap_matches_legacy_eupmyeon_prefix_from_collected_cache(
+    tmp_path, monkeypatch, separate_district,
+):
+    old = "2771038000"
+    new = "2771026800"
+    item = dict(RANK_ITEM, stdgCd=old, stdgNm="구지면", kind="eupmyeon")
+    args, output = batch_args(tmp_path, monkeypatch, [item])
+    legacy_rows = [
+        {"bizesId": "legacy", "ldongCd": "2771038025"},
+        {"bizesId": "shared", "ldongCd": "2771038026"},
+        {"bizesId": "neighbor", "ldongCd": "2771038125"},
+    ]
+    if separate_district:
+        new = "2772026800"
+        mapping = {"method": "split", "new_stdgCds": [new, "2772026900"]}
+        cache = output / "_sgg"
+        cache.mkdir(parents=True)
+        (cache / "27710.json").write_text(json.dumps({
+            "signguCd": "27710", "items": legacy_rows, "stdr_ym": "202609",
+            "api_calls": 1, "district_total": len(legacy_rows),
+        }), encoding="utf-8")
+    else:
+        mapping = {"method": "name", "new_stdgCd": new}
+    (tmp_path / "code_remap.json").write_text(json.dumps({old: mapping}), encoding="utf-8")
+    requests = []
+
+    def open_fake(url, *, timeout):
+        requests.append(url)
+        assert f"&key={new[:5]}&" in url
+        rows = [
+            {"bizesId": "current", "ldongCd": new[:8] + "25"},
+            {"bizesId": "shared", "ldongCd": new},
+        ]
+        return respond(rows if separate_district else rows + legacy_rows)
+
+    monkeypatch.setattr(rank_stores, "urlopen", open_fake)
+    assert rank_stores.main([*args, "--ranks", "4-4"]) == 0
+    assert len(requests) == 1
+    report = read_report(output / f"0004-{old}/stores.json")
+    assert [row["bizesId"] for row in report["items"]] == ["current", "shared", "legacy"]

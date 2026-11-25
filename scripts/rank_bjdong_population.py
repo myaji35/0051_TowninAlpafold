@@ -62,10 +62,13 @@ def population_page(payload):
 
 
 def code_page(payload):
+    no_data = {"INFO-200", "INFO-3"}
+    if "StanReginCd" not in payload and payload.get("RESULT", {}).get("resultCode") in no_data:
+        return 0, []
     sections = payload["StanReginCd"]
     head = {key: value for entry in sections[0]["head"] for key, value in entry.items()}
     code = head["RESULT"]["resultCode"]
-    if code == "INFO-200":
+    if code in no_data:
         return 0, []
     if code != "INFO-0":
         raise ApiError("법정동코드 API 결과 오류")
