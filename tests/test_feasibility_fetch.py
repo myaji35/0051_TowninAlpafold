@@ -15,6 +15,7 @@ from feasibility import check, load_property
 from feasibility.autofill import autofill
 from feasibility.cli import main
 from feasibility.render import render_html
+from feasibility.zoning_rules import zoning_limits
 
 FIXTURES = Path(__file__).parent / "fixtures" / "feasibility"
 ADDRESS = "가상시 가상구 시험동 42-7"
@@ -552,3 +553,76 @@ def test_existing_building_omits_null_fields_and_failed_lookups(fake_api, monkey
     if has_existing:
         assert "below_floors" not in existing and "floor_count" not in existing
         assert "1980-12-15 사용승인" in render_html(load_property(data))
+
+
+@pytest.mark.parametrize(("zoning", "address", "limits"), [
+    ("도시지역 / 일반상업지역 / 가로구역별 높이 제한", "서울 강남구 시험동", (60, 800)),
+    ("도시지역 / 제2종일반주거지역(7층이하)", "서울특별시 강남구 시험동", (60, 200)),
+    ("준주거지역 / 제3종일반주거지역", "서울 강남구 시험동", (50, 250)),
+    ("중심상업지역", "서울 종로구 시험동", (60, 800)),
+    ("일반상업지역", "서울특별시 중구 시험동", (60, 600)),
+    ("근린상업지역", "서울 중구 시험동", (60, 500)),
+    ("유통상업지역", "서울 중구 시험동", (60, 600)),
+    ("일반상업지역", "부산광역시 중구 시험동", (80, 1300)),
+])
+def test_zoning_table_matches_combined_names_and_downtown_exception(zoning, address, limits):
+    result = zoning_limits(zoning, address)
+    assert (result["coverage_limit_pct"], result["far_base_pct"]) == limits
+    if address.startswith("서울") and "강남구" not in address and not zoning.startswith("유통"):
+        assert "도심부 예외(4대문 안 여부 확인)" in result["source"]["far_base_pct"]["note"]
+    else:
+        assert "도심부 예외" not in result["source"]["far_base_pct"]["note"]
+    assert zoning_limits("미분류지역", address) == {}
+
+
+def test_autofill_adds_confirmed_seoul_rules_and_preserves_other_limits(fake_api):
+    data = autofill("서울 강남구 시험동 42-7", _report_assumptions(site={
+        "coverage_limit_pct": 60, "far_limit_pct": 880, "height_limit_m": 90,
+    }))
+    site = data["site"]
+    assert (site["coverage_limit_pct"], site["far_base_pct"], site["far_limit_pct"], site["height_limit_m"]) == (60, 800, 880, 90)
+    assert site["source"]["coverage_limit_pct"]["manual_match"] is True
+    assert site["source"]["far_limit_pct"] == site["source"]["height_limit_m"] == "수기"
+    assert "source_mismatches" not in data["references"]
+    report = render_html(load_property(data))
+    assert ('용적률 기준 / 허용</th><td><span class="got" '
+            'title="서울특별시 도시계획조례(용도지역 기준) · 제55조 용적률">800%</span> / '
+            '<span class="not-got">880%</span>') in report
+    assert 'title="서울특별시 도시계획조례(용도지역 기준) · 제54조 건폐율">60%' in report
+
+
+def test_non_seoul_zoning_caps_are_faint_with_ordinance_note(fake_api):
+    data = autofill("부산 중구 시험동 42-7", _report_assumptions())
+    site = data["site"]
+    assert (site["coverage_limit_pct"], site["far_base_pct"]) == (80, 1300)
+    assert site["source"]["far_base_pct"]["kind"] == "법정상한"
+    assert "far_limit_pct" not in site and "height_limit_m" not in site
+    report = render_html(load_property(data))
+    assert ('용적률 기준 / 허용</th><td><span class="not-got" '
+            'title="국토계획법 시행령 상한(시·군 조례 확인 필요) · 제85조 용적률">1,300%') in report
+
+
+@pytest.mark.parametrize(("address", "baseline", "source_kind"), [
+    ("서울 강남구 시험동 42-7", 800, "공공"), ("부산 중구 시험동 42-7", 1300, "법정상한"),
+])
+def test_manual_zoning_limits_override_different_baseline_with_c11(fake_api, address, baseline, source_kind):
+    data = autofill(address, _report_assumptions(site={"far_base_pct": 700}))
+    assert data["site"]["far_base_pct"] == 700 and data["site"]["source"]["far_base_pct"] == "수기"
+    mismatch, = data["references"]["source_mismatches"]
+    assert (mismatch["manual"], mismatch["public"], mismatch["used"], mismatch["source_kind"]) == (
+        700, baseline, "manual", source_kind)
+    prop = load_property(data)
+    finding, = [row for row in check(prop) if row["code"] == "C11"]
+    assert finding["message"].endswith("— 직접 입력값 사용")
+    article = "제55조" if source_kind == "공공" else "제85조"
+    assert article in render_html(prop)
+
+
+def test_rules_require_successful_zoning_lookup(fake_api, monkeypatch):
+    monkeypatch.setattr(fetch, "land_characteristics",
+                        lambda *args, **kwargs: {"status": "error", "area_m2": 185, "zoning": "일반상업지역"})
+    monkeypatch.setattr(fetch, "land_use", lambda *args, **kwargs: {"status": "error", "zoning": ["일반상업지역"]})
+    site = autofill("서울 강남구 시험동 42-7", _report_assumptions(
+        site={"zoning": "일반상업지역"},
+    ))["site"]
+    assert "coverage_limit_pct" not in site and "far_base_pct" not in site

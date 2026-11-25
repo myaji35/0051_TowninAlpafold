@@ -5,6 +5,7 @@ from copy import deepcopy
 
 from . import fetch
 from .checks import _normalized_lot
+from .zoning_rules import RULE_FIELDS, zoning_limits
 
 PARCEL_FIELDS = ("lot", "area_m2", "land_category", "official_price_per_m2")
 EXISTING_BUILDING_FIELDS = ("approval_date", "main_use", "above_floors", "below_floors", "total_area_m2")
@@ -42,13 +43,14 @@ def _same_value(manual, public):
     return manual == public
 
 
-def _merge_sourced_fields(target, supplied, path, mismatches):
+def _merge_sourced_fields(target, supplied, path, mismatches, *, prefer_manual=()):
     sources = target.setdefault("source", {})
     for field, manual in supplied.items():
         if manual is None or manual == "":
             continue
         public, source = target.get(field), sources.get(field)
-        if public is not None and isinstance(source, dict) and source.get("kind") == "공공" and source.get("status") == "ok":
+        if (public is not None and isinstance(source, dict) and source.get("kind") in ("공공", "법정상한")
+                and source.get("status") == "ok"):
             if field == "lot" and isinstance(manual, str) and isinstance(public, str):
                 equal = _normalized_lot(manual) == _normalized_lot(public)
             else:
@@ -56,9 +58,13 @@ def _merge_sourced_fields(target, supplied, path, mismatches):
             if equal:
                 sources[field] = {**source, "manual_match": True}
                 continue
-            mismatches.append({"field": f"{path}.{field}", "manual": deepcopy(manual),
-                               "public": public, "source": source.get("source")})
-            continue
+            mismatch = {"field": f"{path}.{field}", "manual": deepcopy(manual),
+                        "public": public, "source": source.get("source")}
+            if field in prefer_manual:
+                mismatch.update(used="manual", source_kind=source["kind"], note=source.get("note"))
+            mismatches.append(mismatch)
+            if field not in prefer_manual:
+                continue
         target[field], sources[field] = deepcopy(manual), "수기"
 
 
@@ -112,7 +118,8 @@ def _apply_assumptions(data, overrides, register):
                     for item in items
                 ]
         fields = {key: value for key, value in supplied.items() if key not in ("source", list_key)}
-        _merge_sourced_fields(target, fields, section, mismatches)
+        _merge_sourced_fields(target, fields, section, mismatches,
+                              prefer_manual=RULE_FIELDS if section == "site" else ())
     if mismatches:
         data["references"]["source_mismatches"] = mismatches
 
@@ -138,11 +145,15 @@ def autofill(address, assumptions=None, *, refresh=False):
         for field in PARCEL_FIELDS:
             site["source"][field] = parcel["source"][field]
     _copy_fields(site, land, ("zoning",))
-    if uses.get("zoning"):
+    if uses.get("status") == "ok" and uses.get("zoning"):
         site["zoning"], site["source"]["zoning"] = " / ".join(uses["zoning"]), _source(uses)
     _copy_fields(site, {**uses, "districts": " / ".join(uses.get("districts", [])) or None,
                         "district_plan": (" / ".join(uses.get("district_plan", [])) or "해당 없음")
                         if uses.get("status") == "ok" else None}, ("districts", "district_plan"))
+    if site["source"]["zoning"].get("status") == "ok":
+        rules = zoning_limits(site.get("zoning"), address)
+        site["source"].update(rules.pop("source", {}))
+        site.update(rules)
     building = {"floors": deepcopy(register.get("floors", [])), "source": {}}
     for floor in building["floors"]:
         floor["source"] = {key: _source(register) for key in floor}

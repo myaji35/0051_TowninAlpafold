@@ -103,7 +103,7 @@ def _common_source(*sources):
 def _cell(value, source="수기"):
     detail = ""
     if isinstance(source, dict):
-        detail = " · ".join(str(source[key]) for key in ("source", "fetched_at") if source.get(key))
+        detail = " · ".join(str(source[key]) for key in ("source", "fetched_at", "note") if source.get(key))
         if (value is None or value == "미확보") and source.get("reason"):
             value = f'미확보({source["reason"]})'
     kind = _source_kind(source)
@@ -203,11 +203,13 @@ def _registry_report(registry, purchase):
     return _section("등기부 권리 요약", _rows(rows))
 
 
-def _rows(items):
-    return "<table>" + "".join(
-        f"<tr><th>{_plain(label)}</th><td>{_cell(value, source)}</td></tr>"
-        for label, value, source in items
-    ) + "</table>"
+def _value_row(label, *values):
+    cells = " / ".join(_cell(value, source) for value, source in values)
+    return f"<tr><th>{_plain(label)}</th><td>{cells}</td></tr>"
+
+
+def _rows(items, *extra_rows):
+    return "<table>" + "".join(_value_row(label, (value, source)) for label, value, source in items) + "".join(extra_rows) + "</table>"
 
 
 def _section(title, body, css_class=""):
@@ -252,6 +254,12 @@ def _paired(label, left, right):
     return label, " / ".join(value or "미확보" for value, _ in (left, right)), source
 
 
+def _far_limit_row(site):
+    return _value_row("용적률 기준 / 허용",
+                      (_num(site.far_base_pct, "%"), site.source.get("far_base_pct")),
+                      (_num(site.far_limit_pct, "%"), site.source.get("far_limit_pct")))
+
+
 def _site(prop, result):
     site, areas = prop.site, result["areas"]
     price = result["costs"]["purchase"]
@@ -268,8 +276,6 @@ def _site(prop, result):
         ("용도지역", site.zoning, site.source.get("zoning")),
         ("지구단위계획", site.district_plan, site.source.get("district_plan")),
         ("건폐율 한도", _num(site.coverage_limit_pct, "%"), site.source.get("coverage_limit_pct")),
-        _paired("용적률 기준 / 허용", (_num(site.far_base_pct, "%"), site.source.get("far_base_pct")),
-                (_num(site.far_limit_pct, "%"), site.source.get("far_limit_pct"))),
         _paired("높이 기준 / 최고", (_num(site.height_base_m, "m"), site.source.get("height_base_m")),
                 (_num(site.height_limit_m, "m"), site.source.get("height_limit_m"))),
     ]
@@ -278,7 +284,8 @@ def _site(prop, result):
     if site.pnu:
         facts.append(("필지고유번호 (PNU)", site.pnu, site.source.get("pnu")))
     registry = _registry_report(prop.registry_summary, price)
-    return _section("토지/건물 현황", parcels + _rows(facts) + registry + _building(prop, areas) + _official_prices(site))
+    return _section("토지/건물 현황", parcels + _rows(facts, _far_limit_row(site))
+                    + registry + _building(prop, areas) + _official_prices(site))
 
 
 def _official_prices(site):
@@ -705,11 +712,12 @@ def _warning_source(prop, warning):
         return _registry_source(prop.registry_summary or {})
     if code == "C11":
         mismatch = next((item for item in prop.references.get("source_mismatches", [])
-                         if warning["message"] == source_mismatch_message(item["field"])), {})
+                         if warning["message"] == source_mismatch_message(item["field"], item.get("used"))), {})
         origin = mismatch.get("source")
         lookup = next((entry for entry in prop.references.get("lookup_status", {}).values()
                        if entry.get("source") == origin), {})
-        return {"kind": "공공", "status": "ok", "source": origin, "fetched_at": lookup.get("fetched_at")}
+        return {"kind": mismatch.get("source_kind", "공공"), "status": "ok", "source": origin,
+                "fetched_at": lookup.get("fetched_at"), "note": mismatch.get("note")}
     if code == "C1":
         return _common_source(*(_lot_source(prop.site.address, parcel) for parcel in prop.site.parcels))
     if code == "C9":
@@ -812,7 +820,8 @@ def _lookup_notes(references):
 def render_incomplete(data, input_dir, summary, missing):
     """Render the factual portions of an address lookup without financial guesses."""
     site_data = data["site"]
-    site = SimpleNamespace(latitude=None, longitude=None, photo=None, parcel_address=None)
+    site = SimpleNamespace(latitude=None, longitude=None, photo=None, parcel_address=None,
+                           coverage_limit_pct=None, far_base_pct=None, far_limit_pct=None)
     vars(site).update(site_data)
     prop = SimpleNamespace(site=site, input_dir=input_dir, references=data["references"],
                            meta=SimpleNamespace(asset_type=data["meta"].get("asset_type")),
@@ -832,6 +841,7 @@ def render_incomplete(data, input_dir, summary, missing):
             facts.append((label, _num(value, unit, 1 if key == "area_m2" else 0) if unit else value, source))
     for key, label in (("zoning", "용도지역"), ("districts", "지구"), ("district_plan", "지구단위계획")):
         facts.append((label, site_data.get(key), site.source.get(key)))
+    facts.append(("건폐율 한도", _num(site.coverage_limit_pct, "%"), site.source.get("coverage_limit_pct")))
     building = data["building"]
     for key, label, unit in (("total_area_m2", "대장 연면적", "㎡"), ("coverage_pct", "대장 건폐율", "%"),
                              ("far_pct", "대장 용적률", "%"), ("above_floors", "대장 지상층수", "층"),
@@ -851,7 +861,7 @@ def render_incomplete(data, input_dir, summary, missing):
     )) if building["floors"] else ""
     registry = _registry_report(summary, prop.acquisition.price)
     main = ('<main><h1>프로젝트 타당성분석 자료표</h1>' +
-            _grid(_section("토지/건물 현황", _rows(facts) + registry + floors), media)
+            _grid(_section("토지/건물 현황", _rows(facts, _far_limit_row(site)) + registry + floors), media)
             + _section("사업비·운영손익 미산출", f'<p>미입력 항목 · {_plain(", ".join(missing))}</p>') + "</main>")
     checks = _section("검산 경고", "<p>필수값 입력 후 검산 가능</p>" + _lookup_notes(references), "checks")
     return _document(data["meta"]["project_name"], main, checks, scripts)

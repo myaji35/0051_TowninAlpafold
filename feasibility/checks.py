@@ -17,7 +17,9 @@ def address_lot(address):
     return _normalized_lot(candidates[-1]) if candidates else None
 
 
-def source_mismatch_message(field):
+def source_mismatch_message(field, used=None):
+    if used == "manual":
+        return f"직접 입력값이 용도지역 기준값과 다릅니다({field}) — 직접 입력값 사용"
     return f"직접 입력값이 공공데이터와 다릅니다({field}) — 조회값 사용"
 
 
@@ -161,7 +163,7 @@ def check(prop, result=None):
             {name: expected for name, expected, _ in differences},
             {name: actual for name, _, actual in differences})
     for mismatch in prop.references.get("source_mismatches", []):
-        add("C11", "warn", source_mismatch_message(mismatch["field"]),
+        add("C11", "warn", source_mismatch_message(mismatch["field"], mismatch.get("used")),
             mismatch["manual"], mismatch["public"])
     _check_registry(prop, result["costs"]["purchase"], add)
     return warnings
