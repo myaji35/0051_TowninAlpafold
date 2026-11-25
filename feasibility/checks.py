@@ -11,6 +11,15 @@ def _normalized_lot(lot):
     return re.sub(r"\s+", "", lot).removesuffix("번지")
 
 
+def address_lot(address):
+    candidates = ADDRESS_LOT.findall(address)
+    return _normalized_lot(candidates[-1]) if candidates else None
+
+
+def source_mismatch_message(field):
+    return f"직접 입력값이 공공데이터와 다릅니다({field}) — 조회값 사용"
+
+
 def _same_rent(declared, computed):
     return abs(declared - computed) <= abs(computed) * 0.005
 
@@ -20,7 +29,7 @@ def _same_hotel_metric(declared, computed):
 
 
 def check(prop, result=None):
-    """Return C1–C10 findings as structured Korean-language messages."""
+    """Return C1–C11 findings as structured Korean-language messages."""
     if result is None:
         result = calculate(prop)
     warnings = []
@@ -30,11 +39,9 @@ def check(prop, result=None):
                              declared=declared, computed=computed))
 
     lots = [_normalized_lot(parcel.lot) for parcel in prop.site.parcels]
-    candidates = ADDRESS_LOT.findall(prop.site.address)
-    if candidates:
-        address_lot = _normalized_lot(candidates[-1])
-        if address_lot not in lots:
-            add("C1", "error", "표시주소의 지번이 토지 필지 목록에 없습니다.", address_lot, lots)
+    lot = address_lot(prop.site.address)
+    if lot and lot not in lots:
+        add("C1", "error", "표시주소의 지번이 토지 필지 목록에 없습니다.", lot, lots)
 
     declared = prop.declared
     areas = result["areas"]
@@ -121,6 +128,9 @@ def check(prop, result=None):
         add("C10", "warn", "용적률·건폐율 표기값과 계산값이 0.5%p 넘게 다릅니다.",
             {name: expected for name, expected, _ in differences},
             {name: actual for name, _, actual in differences})
+    for mismatch in prop.references.get("source_mismatches", []):
+        add("C11", "warn", source_mismatch_message(mismatch["field"]),
+            mismatch["manual"], mismatch["public"])
     return warnings
 
 

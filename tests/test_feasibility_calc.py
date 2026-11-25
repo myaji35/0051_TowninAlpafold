@@ -193,3 +193,18 @@ def test_nonpositive_noi_cannot_produce_cap_rate_exit_price(expenses):
     assert all(sale[key] is None for key in ("price", "yield_pct", "gross_profit", "net_profit", "equity_recovery"))
     assert sale["price_status"] == "NOI 0 이하 — 환원율 매각가 산출 불가"
     assert sale["price_status"] in render_html(prop, result)
+
+
+def test_direct_footprint_and_adr_follow_input_sources():
+    data = json.loads(HOTEL.read_text())
+    fetched = {"kind": "공공", "status": "ok", "source": "가상 조회"}
+    data["building"].update(footprint_m2=185, source={"footprint_m2": fetched})
+    data["operation"]["revenue"]["source"] = {"adr": fetched}
+    report = render_html(load_property(data))
+    assert '건축면적</th><td><span class="got" title="가상 조회">185.0㎡' in report
+    assert 'ADR</th><td><span class="got" title="가상 조회">280,000원' in report
+    assert 'RevPAR</th><td><span class="not-got">238,000원' in report
+
+    data["building"]["source"]["footprint_m2"] = {**fetched, "status": "error"}
+    report = render_html(load_property(data))
+    assert '건축면적</th><td><span class="not-got" title="가상 조회">' in report

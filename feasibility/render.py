@@ -4,15 +4,20 @@ import base64
 import html
 import json
 import mimetypes
+import re
+from collections import Counter
 from types import SimpleNamespace
 
-from .calc import M2_PER_PYEONG, calculate
-from .checks import check
+from .calc import M2_PER_PYEONG, _revenue_rows, calculate
+from .checks import _normalized_lot, address_lot, check, source_mismatch_message
 
 ASSETS = {"hotel": "숙박", "office": "오피스", "retail": "상가", "residential": "주거", "other": "기타"}
 SCHEMES = {"develop": "신축개발", "remodel": "리모델링", "hold": "매입보유"}
+FACT_SOURCES = {"공공", "공공데이터", "public", "등기부"}
+ADDRESS_SOURCE = {"kind": "주소확정", "source": "입력 주소"}
+METADATA = "문서정보"
 CSS = """
-@page { size: A4 portrait; margin: 7mm; }
+@page { size: A4 portrait; margin: 5mm 7mm; }
 * { box-sizing: border-box; }
 body { --teal:#277b89; --tint:#e4f1f3; color:#132c32; font:9.5px/1.13
   "Apple SD Gothic Neo","Noto Sans KR",sans-serif; margin:0 auto; max-width:196mm; }
@@ -23,7 +28,10 @@ section p { margin:3px 4px; }
 table { width:100%; border-collapse:collapse; }
 th,td { border:1px solid var(--teal); text-align:left; padding:0.5px 3px; vertical-align:middle; }
 th { background:var(--tint); }
-small { font-size:7px; color:#405a60; white-space:nowrap; margin-left:3px; }
+.got { font-weight:700; color:#102a30; }
+.not-got { font-weight:400; color:#9aa6a9; }
+.legend { font-size:8px; margin:0 0 3px; }
+.header td { font-weight:400; color:#000; }
 .grid { display:grid; grid-template-columns:minmax(0, 61fr) minmax(0, 39fr); }
 .finance { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .header { grid-template-columns:minmax(0, 68fr) minmax(0, 32fr); }
@@ -60,25 +68,87 @@ def _money(value, scale=100_000_000, unit="억 원", digits=1, missing="미확�
     return _num(None if value is None else value / scale, unit, digits, missing)
 
 
+def _source_kind(source):
+    if isinstance(source, dict):
+        return str(source.get("kind") or ("공공" if source.get("source") or source.get("fetched_at") else "수기"))
+    return source
+
+
+def _is_got(source):
+    kind = _source_kind(source)
+    if kind in ("주소확정", "got"):
+        return True
+    if isinstance(source, dict):
+        return kind in FACT_SOURCES and source.get("status") == "ok"
+    return False
+
+
+def _calculated(*sources, detail=None):
+    kind = "got" if sources and all(_is_got(source) for source in sources) else "not-got"
+    return {"kind": kind, "source": detail}
+
+
+FINANCIAL_CALC = _calculated()
+
+
+def _common_source(*sources):
+    return sources[0] if sources and all(_is_got(source) for source in sources) else "수기"
+
+
 def _cell(value, source="수기"):
     detail = ""
     if isinstance(source, dict):
         detail = " · ".join(str(source[key]) for key in ("source", "fetched_at") if source.get(key))
         if (value is None or value == "미확보") and source.get("reason"):
             value = f'미확보({source["reason"]})'
-        source = str(source.get("kind") or "공공")
-    if value is None:
-        return "미확보"
-    source = {"공공데이터": "공공", "public": "공공", "manual": "수기", "computed": "계산"}.get(source, source)
+    kind = _source_kind(source)
+    if kind == "등기부" and not detail:
+        detail = kind
     tooltip = f' title="{_plain(detail)}"' if detail else ""
-    return f"{_plain(value)}<small{tooltip}>{_plain(source or '수기')}</small>"
+    if kind == METADATA:
+        value = _plain(value or "미확보(문서 정보 없음)")
+        return f'<span{tooltip}>{value}</span>' if tooltip else value
+    if isinstance(value, str):
+        missing_text = ("미확보", "미반영", "미산출", "등기부 미첨부", "추출 항목 없음",
+                        "좌표 미확보", "사진 미확보", "사진 파일 미확보")
+        missing = (value in missing_text or value.startswith(("미확보(", "일부 미확보("))
+                   or "산출 불가" in value or "순액 미산출" in value)
+    else:
+        missing = value is None
+    if missing or value == "":
+        reasons = {None: "입력값 없음", "": "입력값 없음", "미확보": "입력값 없음",
+                   "미반영": "입력값 없음", "미산출": "산출값 없음", "등기부 미첨부": "등기부 미첨부",
+                   "추출 항목 없음": "추출 항목 없음", "좌표 미확보": "좌표 미확보",
+                   "사진 미확보": "사진 미첨부", "사진 파일 미확보": "사진 파일 미확보"}
+        if value in reasons:
+            value = f"미확보({reasons[value]})"
+        elif not value.startswith(("미확보(", "일부 미확보(")):
+            value = f"미확보({value})"
+        return f'<span class="not-got"{tooltip}>{_plain(value)}</span>'
+    category = "got" if _is_got(source) else "not-got"
+    return f'<span class="{category}"{tooltip}>{_plain(value)}</span>'
 
 
-def _parcel_source(parcel, field):
-    source = parcel.source
+def _field_source(source, field):
     if isinstance(source, dict):
         return source.get(field, source if source.get("kind") or source.get("fetched_at") else None)
     return source
+
+
+def _parcel_source(parcel, field):
+    return _field_source(parcel.source, field)
+
+
+def _lot_source(address, parcel):
+    source = _parcel_source(parcel, "lot")
+    if _is_got(source):
+        return source
+    return ADDRESS_SOURCE if address_lot(address) == _normalized_lot(parcel.lot) else source
+
+
+def _address_source(site):
+    source = _field_source(site.source, "address")
+    return source if _is_got(source) else ADDRESS_SOURCE
 
 
 def _registry_rows(summary):
@@ -94,9 +164,11 @@ def _registry_rows(summary):
             for key, name in (("max_claim", "채권최고액"), ("claim_amount", "청구금액")):
                 if record.get(key) is not None:
                     parts.append(f"{name} {_money(record[key])}")
-            rows.append((label, " · ".join(filter(None, parts)), "등기부"))
+            source = {"kind": "등기부", "source": "등기부", "status": summary.get("status")}
+            rows.append((label, " · ".join(filter(None, parts)), source))
         if not summary[section]:
-            rows.append((label, summary.get("reason") or "추출 항목 없음", "등기부"))
+            reason = summary.get("reason")
+            rows.append((label, f"미확보({reason})" if reason else "추출 항목 없음", "등기부"))
     return rows
 
 
@@ -115,9 +187,11 @@ def _grid(*sections, style=""):
     return f'<div class="grid {style}">' + "".join(sections) + "</div>"
 
 
-def _table(headers, rows):
+def _table(headers, rows, *, row_headers=False):
     head = "".join(f"<th scope='col'>{_plain(label)}</th>" for label in headers)
-    body = "".join("<tr>" + "".join(f"<td>{_cell(value, source)}</td>" for value, source in row)
+    body = "".join("<tr>" + "".join(
+        f"<th scope='row'>{_plain(value)}</th>" if row_headers and index == 0 else f"<td>{_cell(value, source)}</td>"
+        for index, (value, source) in enumerate(row))
                    + "</tr>" for row in rows)
     return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
 
@@ -139,28 +213,40 @@ def _purchase_prices(price, areas):
         price / areas["total_pyeong"] if areas["total_pyeong"] else None)
 
 
+def _paired(label, left, right):
+    pairs = [(value, source) for value, source in (left, right) if value not in (None, "미확보")]
+    if not pairs:
+        return label, None, left[1] or right[1]
+    source = _common_source(*(source for _, source in pairs))
+    return label, " / ".join(value or "미확보" for value, _ in (left, right)), source
+
+
 def _site(prop, result):
     site, areas = prop.site, result["areas"]
     price = result["costs"]["purchase"]
-    parcels = _table(("필지", "지목", "면적 (㎡·평)"), (
-        ((parcel.lot, _parcel_source(parcel, "lot")), (parcel.land_category, _parcel_source(parcel, "land_category")),
-         (_area_pair(parcel.area_m2), _parcel_source(parcel, "area_m2"))) for parcel in site.parcels
+    parcels = _table(("필지", "지목", "면적 (㎡)", "면적 (평)"), (
+        ((parcel.lot, _lot_source(site.address, parcel)), (parcel.land_category, _parcel_source(parcel, "land_category")),
+         (_num(parcel.area_m2, digits=1), _parcel_source(parcel, "area_m2")),
+         (_num(parcel.area_m2 / M2_PER_PYEONG, digits=2), _calculated(_parcel_source(parcel, "area_m2"))))
+        for parcel in site.parcels
     ))
     facts = [
-        ("토지 면적 합계", _area(areas, "land"), "계산"),
+        ("토지 면적 합계", _area(areas, "land"), _calculated(*(_parcel_source(p, "area_m2") for p in site.parcels))),
         *_registry_rows(prop.registry_summary),
         ("건축물개요 · 매매가", _money(price), "수기"),
-        ("매매 평당가", _purchase_prices(price, areas), "계산"),
-        ("지역 / 지구", f"{site.zoning or '미확보'} / {site.district_plan or '미확보'}",
-         site.source.get("zoning") or site.source.get("district_plan")),
+        ("매매 평당가", _purchase_prices(price, areas), FINANCIAL_CALC),
+        ("용도지역", site.zoning, site.source.get("zoning")),
+        ("지구단위계획", site.district_plan, site.source.get("district_plan")),
         ("건폐율 한도", _num(site.coverage_limit_pct, "%"), site.source.get("coverage_limit_pct")),
-        ("용적률 기준 / 허용", f'{_num(site.far_base_pct, "%")} / {_num(site.far_limit_pct, "%")}',
-         site.source.get("far_base_pct") or site.source.get("far_limit_pct")),
-        ("높이 기준 / 최고", f'{_num(site.height_base_m, "m")} / {_num(site.height_limit_m, "m")}',
-         site.source.get("height_base_m") or site.source.get("height_limit_m")),
+        _paired("용적률 기준 / 허용", (_num(site.far_base_pct, "%"), site.source.get("far_base_pct")),
+                (_num(site.far_limit_pct, "%"), site.source.get("far_limit_pct"))),
+        _paired("높이 기준 / 최고", (_num(site.height_base_m, "m"), site.source.get("height_base_m")),
+                (_num(site.height_limit_m, "m"), site.source.get("height_limit_m"))),
     ]
     if site.districts:
         facts.append(("지구", site.districts, site.source.get("districts")))
+    if site.pnu:
+        facts.append(("필지고유번호 (PNU)", site.pnu, site.source.get("pnu")))
     return _section("토지/건물 현황", parcels + _rows(facts) + _building(prop, areas) + _official_prices(site))
 
 
@@ -169,35 +255,77 @@ def _official_prices(site):
     for parcel in site.parcels:
         rate = parcel.official_price_per_m2
         total = None if rate is None else rate * parcel.area_m2
-        rows.append(((parcel.lot, _parcel_source(parcel, "lot")),
-                     (_unit_price(rate, "/㎡"), _parcel_source(parcel, "official_price_per_m2")),
-                     (_unit_price(None if rate is None else rate * M2_PER_PYEONG), "계산"),
-                     (_money(total), "계산"), (_money(None if total is None else total * 2), "계산")))
+        rate_source = _parcel_source(parcel, "official_price_per_m2")
+        total_source = _calculated(rate_source, _parcel_source(parcel, "area_m2"))
+        rows.append(((parcel.lot, _lot_source(site.address, parcel)),
+                     (_unit_price(rate, "/㎡"), rate_source),
+                     (_unit_price(None if rate is None else rate * M2_PER_PYEONG), _calculated(rate_source)),
+                     (_money(total), total_source), (_money(None if total is None else total * 2), total_source)))
     return _section("공시지가", _table(("필지", "㎡당", "평당", "×1.0 금액", "×2.0 금액"), rows))
+
+
+def _approval_date(value):
+    if value and re.fullmatch(r"\d{8}", value):
+        return f"{value[:4]}-{value[4:6]}-{value[6:]}"
+    return value
+
+
+def _existing_building_rows(references):
+    existing = references.get("existing_building")
+    if not existing:
+        return []
+    date = _approval_date(existing.get("approval_date"))
+    summary = [f"{date} 사용승인" if date else None, existing.get("main_use")]
+    above, below = existing.get("above_floors"), existing.get("below_floors")
+    levels = [f"{label}{count}" for label, count in (("지상", above), ("지하", below)) if count is not None]
+    if levels:
+        summary.append("/".join(levels))
+    elif existing.get("floor_count") is not None:
+        summary.append(f'{existing["floor_count"]}층')
+    if existing.get("total_area_m2") is not None:
+        summary.append(_num(existing["total_area_m2"], "㎡"))
+    return [("기존 건물(건축물대장)", " · ".join(filter(None, summary)), existing.get("source"))]
 
 
 def _building(prop, areas):
     b = prop.building
-    area_rows = [(label, _area(areas, key), "계산")
-                 for label, key in (("연면적", "total"), ("지상 면적", "above"), ("지하 면적", "below"))]
+    all_floor_areas = [_field_source(floor.source, "area_m2") for floor in b.floors]
+    floor_levels = [_field_source(floor.source, "level") for floor in b.floors]
+    above_areas = [source for floor, source in zip(b.floors, all_floor_areas) if floor.level == "above"]
+    below_areas = [source for floor, source in zip(b.floors, all_floor_areas) if floor.level == "below"]
+    area_rows = [
+        ("연면적", _area(areas, "total"), _calculated(*all_floor_areas)),
+        ("지상 면적", _area(areas, "above"), _calculated(*floor_levels, *above_areas)),
+        ("지하 면적", _area(areas, "below"), _calculated(*floor_levels, *below_areas)),
+    ]
     floor_rows = []
-    for floor in b.floors:
+    for floor, area_source in zip(b.floors, all_floor_areas):
         count = floor.rooms if floor.rooms is not None else floor.units
         use = floor.use if count is None else f"{floor.use} · {count}실"
-        floor_rows.append(((floor.name, floor.source.get("name")), (_num(floor.area_m2, digits=1), floor.source.get("area_m2")),
-                           (_num(floor.area_m2 / M2_PER_PYEONG, digits=2), "계산"), (use, floor.source.get("use"))))
+        use_source = _field_source(floor.source, "use")
+        if count is not None:
+            use_source = _common_source(use_source, _field_source(floor.source, "rooms" if floor.rooms is not None else "units"))
+        floor_rows.append(((floor.name, _field_source(floor.source, "name")), (_num(floor.area_m2, digits=1), area_source),
+                           (_num(floor.area_m2 / M2_PER_PYEONG, digits=2), _calculated(area_source)),
+                           (use, use_source)))
     levels = {level: sum(floor.level == level for floor in b.floors) for level in ("above", "below")}
-    footprint_source = "계산(추정)" if areas["coverage_estimated"] else (
-        "수기" if b.footprint_m2 is not None else "계산")
+    land_areas = [_parcel_source(parcel, "area_m2") for parcel in prop.site.parcels]
+    direct_footprint = _field_source(b.source, "footprint_m2")
+    footprint_inputs = [*floor_levels, *above_areas] if areas["coverage_estimated"] else [direct_footprint]
+    estimate = "최대 지상층 면적으로 추정" if areas["coverage_estimated"] else None
     facts = [
-        ("건폐율 / 용적률", f'{_num(areas["coverage_pct"], "%", 2)} / {_num(areas["far_pct"], "%", 2)}',
-         "계산(건폐율 추정)" if areas["coverage_estimated"] else "계산"),
-        ("건축면적", _area(areas, "footprint"), footprint_source),
-        ("객실 / 호실", f'{areas["floor_rooms"]}실 / {areas["floor_units"]}실', "계산"),
-        ("주용도", b.main_use or ASSETS[prop.meta.asset_type], b.source.get("main_use")),
-        ("층수", f'지하 {levels["below"]}층 / 지상 {levels["above"]}층', "계산"),
-        ("주차 / 승강기", f'{_num(b.parking, "대")} / {_num(b.elevators, "대")}', "수기"),
-        ("사용승인일", b.approval_date, b.source.get("approval_date")),
+        *_existing_building_rows(prop.references),
+        ("건폐율", _num(areas["coverage_pct"], "%", 2), _calculated(*land_areas, *footprint_inputs, detail=estimate)),
+        ("용적률", _num(areas["far_pct"], "%", 2), _calculated(*land_areas, *floor_levels, *above_areas)),
+        ("건축면적", _area(areas, "footprint"),
+         _calculated(*footprint_inputs, detail=estimate) if areas["coverage_estimated"] else direct_footprint),
+        ("객실 / 호실", f'{areas["floor_rooms"]}실 / {areas["floor_units"]}실',
+         _calculated(*(_field_source(floor.source, field) for floor in b.floors for field in ("rooms", "units")))),
+        ("주용도", b.main_use or ASSETS[prop.meta.asset_type], b.source.get("main_use") if b.main_use else "수기"),
+        ("층수", f'지하 {levels["below"]}층 / 지상 {levels["above"]}층', _calculated(*floor_levels)),
+        _paired("주차 / 승강기", (_num(b.parking, "대"), b.source.get("parking")),
+                (_num(b.elevators, "대"), b.source.get("elevators"))),
+        ("사용승인일", _approval_date(b.approval_date), b.source.get("approval_date")),
     ]
     for key, label, unit in (("total_area_m2", "대장 연면적", "㎡"), ("coverage_pct", "대장 건폐율", "%"),
                              ("far_pct", "대장 용적률", "%"), ("above_floors", "대장 지상층수", "층"),
@@ -250,12 +378,16 @@ function drawPropertyMap() {{
                 photo = f'<img src="data:{mime};base64,{encoded}" alt="물건 사진">'
             except OSError:
                 photo = "사진 파일 미확보"
-    map_source = _cell("좌표", site.source.get("latitude")) if has_coordinates else ""
-    if not has_coordinates and site.source.get("latitude"):
-        map_body = _cell(None, site.source["latitude"])
-    photo_source = _cell("입력 사진", site.source.get("photo")) if photo.startswith("<img") else ""
+    map_source = _cell("좌표", _common_source(site.source.get("latitude"), site.source.get("longitude"))) if has_coordinates else ""
+    if not has_coordinates:
+        source = site.source.get("latitude")
+        map_body = _cell(None if source else map_body, source)
+    has_photo = photo.startswith("<img")
+    photo_source = _cell("입력 사진", site.source.get("photo")) if has_photo else ""
+    if not has_photo:
+        photo = _cell(photo)
     purchase = _section("부동산 매입현황", _rows([
-        ("매입 대상", site.address, site.source.get("address")),
+        ("매입 대상", site.address, _address_source(site)),
         ("매입가", _money(prop.acquisition.price), "수기"),
     ]))
     return ('<aside class="media-stack">' + purchase
@@ -268,33 +400,33 @@ def _finance(prop, result):
     land = result["areas"]["land_pyeong"]
     cost_rows = [
         ("부동산금액 · 매입가", _money(costs["purchase"]), "수기"),
-        ("토지평 / 평당가", f'{_num(land, "평", 2)} / {_unit_price(costs["purchase"] / land)}', "계산"),
-        ("취득세", f'{prop.acquisition.tax_rate:.1%} · {_money(costs["acquisition_tax"])}', "계산"),
+        ("토지평 / 평당가", f'{_num(land, "평", 2)} / {_unit_price(costs["purchase"] / land)}', FINANCIAL_CALC),
+        ("취득세", f'{prop.acquisition.tax_rate:.1%} · {_money(costs["acquisition_tax"])}', FINANCIAL_CALC),
         ("공사면적 / 평당 공사비", f'{_num(costs["construction_area_pyeong"], "평", 2)} / '
-         f'{_unit_price(prop.construction.cost_per_pyeong)}', "계산"),
+         f'{_unit_price(prop.construction.cost_per_pyeong)}', FINANCIAL_CALC),
     ]
     for key, label in (("construction", "건축공사비"),
                        ("other", "기타 매입비용"), ("design", "설계비"), ("supervision", "감리비"),
                        ("contingency", "예비비"), ("total", "총 사업비")):
         if costs[key] or key in ("construction", "total"):
-            cost_rows.append((label, _money(costs[key]), "수기" if key in ("purchase", "other") else "계산"))
+            cost_rows.append((label, _money(costs[key]), "수기" if key == "other" else FINANCIAL_CALC))
     funding = result["financing"]
     funding_items = [(loan["name"], loan["amount"]) for loan in funding["tranches"]]
     funding_items.extend((label, funding[key]) for key, label in
                          (("equity", "자기자본"), ("total", "조달 합계")))
     funding_rows = (
-        ((label, "수기" if index < len(funding["tranches"]) else "계산"),
-         (_num(amount / funding["total"] * 100 if funding["total"] else None, "%", 1), "계산"),
-         (_money(amount), "계산"))
-        for index, (label, amount) in enumerate(funding_items)
+        ((label, None),
+         (_num(amount / funding["total"] * 100 if funding["total"] else None, "%", 1), FINANCIAL_CALC),
+         (_money(amount), FINANCIAL_CALC))
+        for label, amount in funding_items
     )
     return _grid(_section("사업비", _rows(cost_rows)),
-                 _section("자금조달", _table(("항목", "조달 비율", "금액"), funding_rows)), style="finance")
+                 _section("자금조달", _table(("항목", "조달 비율", "금액"), funding_rows, row_headers=True)), style="finance")
 
 
 def _monthly_annual(label, monthly, annual):
-    return ((label, "계산"), (_money(monthly, 10_000, "", 0), "계산"),
-            (_money(annual, unit=""), "계산"))
+    return ((label, None), (_money(monthly, 10_000, "", 0), FINANCIAL_CALC),
+            (_money(annual, unit=""), FINANCIAL_CALC))
 
 
 def _operation(prop, result):
@@ -312,14 +444,14 @@ def _operation(prop, result):
         else:
             detail = (f'분양면적 {_num(row["area_pyeong"], "평", 2)} · 평당 분양가 '
                       f'{_num(row["price_per_pyeong"], "원")} · 분양률 {row["sale_rate"]:.1%}')
-        details.append((f'{kinds[kind]} · {row["name"]}', detail, "수기 / 계산"))
+        details.append((f'{kinds[kind]} · {row["name"]}', detail, FINANCIAL_CALC))
         if "monthly_revenue" in row:
             monthly = row["monthly_revenue"]
-            details.append(("월 / 연 매출", f'{_money(monthly, 10_000, "만 원", 0)} / {_money(monthly * 12)}', "계산"))
+            details.append(("월 / 연 매출", f'{_money(monthly, 10_000, "만 원", 0)} / {_money(monthly * 12)}', FINANCIAL_CALC))
     if result["lease"]:
-        details.append(("임대 NOI (연)", _money(result["lease"]["noi"]), "계산"))
+        details.append(("임대 NOI (연)", _money(result["lease"]["noi"]), FINANCIAL_CALC))
     if result["sale"]:
-        details.extend((label, _money(result["sale"][key]), "계산")
+        details.extend((label, _money(result["sale"][key]), FINANCIAL_CALC)
                        for key, label in (("revenue", "분양수입"), ("expense", "분양비용"), ("profit", "분양이익")))
     monthly, annual = result["monthly"], result["annual"]
     expense_rate = prop.operation.expense_rate
@@ -338,7 +470,7 @@ def _operation(prop, result):
         _monthly_annual("이자 후 순수익", monthly["net"], annual["net"]),
         _monthly_annual("이자 전 수익", monthly["before_interest"], annual["before_interest"]),
     ])
-    return _section("예상 운영손익", _rows(details) + _table(("항목", "월 (만 원)", "연 (억 원)"), summary))
+    return _section("예상 운영손익", _rows(details) + _table(("항목", "월 (만 원)", "연 (억 원)"), summary, row_headers=True))
 
 
 YIELDS = {
@@ -348,23 +480,37 @@ YIELDS = {
 }
 
 
-def _indicators(result):
+def _indicators(prop, result):
     rows = []
+    inputs = [revenue for _, revenue in _revenue_rows(prop)]
     if result["hotel"]:
         hotel = result["hotel"]
-        rows.extend((label, _num(hotel[key], "원"), "계산") for key, label in (("adr", "ADR"), ("revpar", "RevPAR")))
+        hotels = [revenue for revenue in inputs if revenue.kind == "hotel"]
+        direct = hotels[0] if len(hotels) == 1 else None
+        rows.extend([
+            ("ADR", _num(direct.adr if direct else hotel["adr"], "원"),
+             _field_source(direct.source, "adr") if direct else FINANCIAL_CALC),
+            ("RevPAR", _num(hotel["revpar"], "원"), FINANCIAL_CALC),
+        ])
         sources = [row for row in result["revenue_rows"] if row["kind"] == "hotel"]
         weight = sum(row["available_room_nights"] for row in sources)
         occupancy = sum(row["occupancy"] * row["available_room_nights"] for row in sources)
-        rows.append(("OCC", _num(occupancy / weight * 100 if weight else None, "%", 1), "계산"))
+        occ = (direct.occupancy if direct else occupancy / weight) * 100 if weight else None
+        rows.append(("OCC", _num(occ, "%", 1), _field_source(direct.source, "occupancy") if direct else FINANCIAL_CALC))
     if result["lease"]:
         lease = result["lease"]
-        rows.extend((label, _num(lease[key], "원/평"), "계산")
-                    for key, label in (("nominal_rent", "명목임대료"), ("effective_rent", "실효임대료")))
+        leases = [revenue for revenue in inputs if revenue.kind == "lease"]
+        direct = leases[0] if len(leases) == 1 else None
+        rows.extend([
+            ("명목임대료", _num(lease["nominal_rent"], "원/평"),
+             _field_source(direct.source, "monthly_rent_per_pyeong") if direct else FINANCIAL_CALC),
+            ("실효임대료", _num(lease["effective_rent"], "원/평"), FINANCIAL_CALC),
+        ])
         sources = [row for row in result["revenue_rows"] if row["kind"] == "lease"]
         area = sum(row["area_pyeong"] for row in sources)
         vacant = sum(row["vacancy"] * row["area_pyeong"] for row in sources)
-        rows.append(("공실률", _num(vacant / area * 100 if area else None, "%", 1), "계산"))
+        vacancy = (direct.vacancy if direct else vacant / area) * 100 if area else None
+        rows.append(("공실률", _num(vacancy, "%", 1), _field_source(direct.source, "vacancy") if direct else FINANCIAL_CALC))
     return _section("운영 지표", _rows(rows)) if rows else ""
 
 
@@ -373,10 +519,10 @@ def _exit_report(prop, result):
     labels = (("price", "매각가"), ("gross_profit", "총액 차익"), ("cost", "매각비용"),
               ("tax", "양도·법인세"), ("net_profit", "순액 차익"), ("debt_repayment", "대출 상환"),
               ("equity_recovery", "대출 상환 후 자기자본 회수액"))
-    body = "<p>매각 가정 미확보</p>"
+    body = f"<p>{_cell('미확보(매각 입력값 없음)')}</p>"
     if exit_result is not None and exit_result.get("price_status"):
-        body = _rows([("매각가", exit_result["price_status"], "계산"),
-                      ("매각 수익률 (이자 전 / 매각가)", "미산출", "계산")])
+        body = _rows([("매각가", exit_result["price_status"], FINANCIAL_CALC),
+                      ("매각 수익률 (이자 전 / 매각가)", "미산출", FINANCIAL_CALC)])
     elif exit_result is not None:
         net_status = exit_result["net_status"]
         rows = []
@@ -386,20 +532,21 @@ def _exit_report(prop, result):
                 value = net_status
             if net_status and key == "equity_recovery":
                 value += " (입력된 비용·세금 기준)"
-            rows.append((label, value, "계산"))
+            source = "수기" if key == "price" and prop.exit.method == "price" else FINANCIAL_CALC
+            rows.append((label, value, source))
         basis = prop.exit.basis or prop.declared.exit_basis
         for key, label in (("land", "토지평"), ("building", "건물평")):
             suffix = " (매각 기준)" if key == basis else ""
             rows.insert(1 if key == "land" else 2,
-                        (f"{label} 평당가{suffix}", _unit_price(exit_result[f"{key}_price_per_pyeong"]), "계산"))
-        rows.append(("매각 수익률 (이자 전 / 매각가)", _num(exit_result["yield_pct"], "%", 1), "계산"))
+                        (f"{label} 평당가{suffix}", _unit_price(exit_result[f"{key}_price_per_pyeong"]), FINANCIAL_CALC))
+        rows.append(("매각 수익률 (이자 전 / 매각가)", _num(exit_result["yield_pct"], "%", 1), FINANCIAL_CALC))
         body = _rows(rows)
-    return '<aside>' + _section("예상 매각손익", body) + _indicators(result) + "</aside>"
+    return '<aside>' + _section("예상 매각손익", body) + _indicators(prop, result) + "</aside>"
 
 
 def _yield_footer(result):
     headers = tuple(label for label, _ in YIELDS.values())
-    rates = tuple((_num(result["yields"][key], "%", 1), "계산") for key in YIELDS)
+    rates = tuple((_num(result["yields"][key], "%", 1), FINANCIAL_CALC) for key in YIELDS)
     return _section("수익률", _table(headers, [rates]), "yields")
 
 
@@ -410,6 +557,8 @@ EXIT_WARNING_LABELS = {
 
 
 def _warning_value(code, value):
+    if code == "C11":
+        return _warning_scalar(code, value)
     if isinstance(value, dict):
         return ", ".join(f"{_warning_label(key)} {_warning_scalar(code, item, key)}"
                          for key, item in value.items())
@@ -425,6 +574,15 @@ def _warning_label(key):
 
 
 def _warning_scalar(code, value, key=""):
+    if code == "C11":
+        if isinstance(value, bool):
+            return "예" if value else "아니오"
+        if isinstance(value, list):
+            return " / ".join(_warning_scalar(code, item) for item in value)
+        if isinstance(value, dict):
+            return " / ".join(f"{key}: {_warning_scalar(code, item)}" for key, item in value.items())
+        if isinstance(value, (int, float)):
+            return f"{value:,}"
     if not isinstance(value, (int, float)):
         return "미반영" if value is None else str(value)
     if code in ("C4", "C8", "C10"):
@@ -440,6 +598,93 @@ def _warning_scalar(code, value, key=""):
     return _num(value, "실")
 
 
+DECLARED_WARNING_FIELDS = {
+    "C2": {"연면적": "total_area_m2", "지상 면적": "above_area_m2", "지하 면적": "below_area_m2",
+           "지상 면적(평 환산)": "above_area_pyeong", "지하 면적(평 환산)": "below_area_pyeong"},
+    "C9": {"객실": "rooms", "호실": "units"},
+    "C10": {"용적률": "far_pct", "건폐율": "coverage_pct"},
+}
+
+
+def _declared_warning_source(prop, warning):
+    code, declared = warning["code"], warning["declared"]
+    fields = prop.declared.source
+    if code == "C1":
+        return _address_source(prop.site)
+    if code in DECLARED_WARNING_FIELDS:
+        mapping = DECLARED_WARNING_FIELDS[code]
+        return _common_source(*(_field_source(fields, mapping.get(label)) for label in declared))
+    if code == "C3":
+        metrics = fields.get("metrics", fields)
+        return _common_source(*(_field_source(metrics, label) for label in declared))
+    if code == "C8":
+        site = prop.site
+        far = "far_limit_pct" if site.far_limit_pct is not None else "far_base_pct"
+        return _common_source(*(_field_source(site.source, far if label == "용적률" else "coverage_limit_pct")
+                                for label in declared))
+    field = {"C4": "yield_pct", "C5": "exit_profit", "C6": "exit_price_per_pyeong"}.get(code)
+    return _field_source(fields, field) if field else "수기"
+
+
+def _warning_source(prop, warning):
+    code = warning["code"]
+    if code == "C11":
+        mismatch = next((item for item in prop.references.get("source_mismatches", [])
+                         if warning["message"] == source_mismatch_message(item["field"])), {})
+        origin = mismatch.get("source")
+        lookup = next((entry for entry in prop.references.get("lookup_status", {}).values()
+                       if entry.get("source") == origin), {})
+        return {"kind": "공공", "status": "ok", "source": origin, "fetched_at": lookup.get("fetched_at")}
+    if code == "C1":
+        return _common_source(*(_lot_source(prop.site.address, parcel) for parcel in prop.site.parcels))
+    if code == "C9":
+        inputs = []
+        for floor in prop.building.floors:
+            for field, label in (("rooms", "객실"), ("units", "호실")):
+                if label not in warning["computed"]:
+                    continue
+                if field == "rooms" and floor.revenue is not None:
+                    if floor.revenue.kind != "hotel" or floor.revenue.rooms is not None:
+                        inputs.append(_field_source(floor.revenue.source, "rooms"))
+                        continue
+                inputs.append(_field_source(floor.source, field))
+        return _calculated(*inputs)
+    if code in ("C2", "C8", "C10"):
+        building = prop.building
+        levels = [_field_source(floor.source, "level") for floor in building.floors]
+        above = [_field_source(floor.source, "area_m2") for floor in building.floors if floor.level == "above"]
+        below = [_field_source(floor.source, "area_m2") for floor in building.floors if floor.level == "below"]
+        labels = warning["computed"]
+        if code == "C2":
+            floor_inputs = []
+            if "연면적" in labels or any(label.startswith("지상") for label in labels):
+                floor_inputs.extend(above)
+            if "연면적" in labels or any(label.startswith("지하") for label in labels):
+                floor_inputs.extend(below)
+            if any(label != "연면적" for label in labels):
+                floor_inputs.extend(levels)
+            return _calculated(*floor_inputs)
+        land = [_parcel_source(parcel, "area_m2") for parcel in prop.site.parcels]
+        above_inputs = [*levels, *above]
+        ratio_inputs = list(land)
+        if "용적률" in labels:
+            ratio_inputs.extend(above_inputs)
+        if "건폐율" in labels:
+            ratio_inputs.extend(above_inputs if building.footprint_m2 is None else
+                                [_field_source(building.source, "footprint_m2")])
+        return _calculated(*ratio_inputs)
+    return FINANCIAL_CALC
+
+
+def _warning_cell(prop, warning, side, source_for):
+    code, value = warning["code"], warning[side]
+    if code in ("C2", "C3", "C8", "C9", "C10") and isinstance(value, dict) and len(value) > 1:
+        pieces = [({key: item}, source_for(prop, {**warning, side: {key: item}})) for key, item in value.items()]
+        if len({_is_got(source) for _, source in pieces}) > 1:
+            return ", ".join(_cell(_warning_value(code, item), source) for item, source in pieces)
+    return _cell(_warning_value(code, value), source_for(prop, warning))
+
+
 def render_html(prop, result=None, warnings=None):
     """Return one self-contained report, with online map assets when coordinates are present."""
     if result is None:
@@ -448,13 +693,12 @@ def render_html(prop, result=None, warnings=None):
         warnings = check(prop, result)
     meta, site = prop.meta, prop.site
     header = _grid(
-        _rows([("프로젝트명", meta.project_name, "수기"),
+        _rows([("프로젝트명", meta.project_name, {"kind": METADATA, "source": meta.source}),
                ("개발목적 / 자산유형", f"{meta.purpose or SCHEMES[meta.scheme]} / {ASSETS[meta.asset_type]}", "수기"),
-               ("주소", site.address, site.source.get("address")),
-               ("고객정보", meta.client, "수기")]),
-        _rows([("작성일 / 작성자", " · ".join(filter(None, (meta.date, meta.author))) or None, "수기"),
-               ("회사명", meta.company, "수기"), ("연락처", meta.contact, "수기"),
-               ("출처", meta.source, "수기")]),
+               ("주소", site.address, _address_source(site)),
+               ("고객정보", meta.client, METADATA)]),
+        _rows([("작성일 / 작성자", " · ".join(filter(None, (meta.date, meta.author))) or None, METADATA),
+               ("회사명", meta.company, METADATA), ("연락처", meta.contact, METADATA)]),
         style="header",
     )
     media, scripts = _media(prop)
@@ -462,9 +706,13 @@ def render_html(prop, result=None, warnings=None):
     for warning in warnings:
         severity = warning["severity"]
         label = "오류" if severity == "error" else "주의"
-        alerts += (f'<div class="alert {severity}"><strong>{label} {_plain(warning["code"])}</strong> '
-                   f'{_plain(warning["message"])}<br>표기 {_cell(_warning_value(warning["code"], warning["declared"]))} · '
-                   f'계산 {_cell(_warning_value(warning["code"], warning["computed"]), "계산")}</div>')
+        code = warning["code"]
+        compared_label = "조회" if code == "C11" else "계산"
+        declared = _warning_cell(prop, warning, "declared", _declared_warning_source)
+        computed = _warning_cell(prop, warning, "computed", _warning_source)
+        alerts += (f'<div class="alert {severity}"><strong>{label} {_plain(code)}</strong> '
+                   f'{_plain(warning["message"])}<br>표기 {declared} · '
+                   f'{compared_label} {computed}</div>')
     lookup = _lookup_notes(prop.references)
     checks = _section("검산 경고", (alerts or "<p>검산 경고 없음</p>") + lookup, "checks")
     title = "프로젝트 타당성분석 자료표"
@@ -477,11 +725,12 @@ def render_html(prop, result=None, warnings=None):
 def _lookup_notes(references):
     rows = []
     for label, entry in references.get("lookup_status", {}).items():
-        values = [entry.get("source"), entry.get("fetched_at")]
-        if entry.get("status") != "ok":
+        if entry.get("status") == "ok":
+            value = "가져옴"
+        else:
             state = "일부 미확보" if entry.get("status") == "partial" else "미확보"
-            values.append(f'{state}({entry.get("reason") or "조회 실패"})')
-        rows.append((label, " · ".join(filter(None, values)), "공공"))
+            value = f'{state}({entry.get("reason") or "조회 실패"})'
+        rows.append((label, value, entry))
     return _section("공공데이터 조회 내역", _rows(rows)) if rows else ""
 
 
@@ -495,14 +744,17 @@ def render_incomplete(data, input_dir, summary, missing):
     media, scripts = _media(prop)
     references = data["references"]
     parcels = site_data["parcels"] or [references["land_parcel"]]
-    facts = [("주소", site.address, site.source.get("address")), *_registry_rows(summary)]
+    facts = [("주소", site.address, _address_source(site)), *_registry_rows(summary),
+             *_existing_building_rows(references)]
     for parcel in parcels:
         sources = parcel.get("source", {})
         for key, label, unit in (("lot", "필지", ""), ("area_m2", "토지 면적", "㎡"),
                                  ("land_category", "지목", ""), ("official_price_per_m2", "공시지가", "원/㎡")):
             value = parcel.get(key)
-            facts.append((label, _num(value, unit, 1 if key == "area_m2" else 0) if unit else value,
-                          sources.get(key) if isinstance(sources, dict) else sources))
+            source = _field_source(sources, key)
+            if key == "lot" and value and not _is_got(source) and address_lot(site.address) == _normalized_lot(value):
+                source = ADDRESS_SOURCE
+            facts.append((label, _num(value, unit, 1 if key == "area_m2" else 0) if unit else value, source))
     for key, label in (("zoning", "용도지역"), ("districts", "지구"), ("district_plan", "지구단위계획")):
         facts.append((label, site_data.get(key), site.source.get(key)))
     building = data["building"]
@@ -511,21 +763,32 @@ def render_incomplete(data, input_dir, summary, missing):
                              ("below_floors", "대장 지하층수", "층"), ("main_use", "주용도", ""),
                              ("approval_date", "사용승인일", "")):
         value = building.get(key)
+        if key == "approval_date":
+            value = _approval_date(value)
         facts.append((label, _num(value, unit, 2 if unit in ("㎡", "%") else 0) if unit else value,
                       building.get("source", {}).get(key)))
     floors = _table(("층", "㎡", "평", "용도"), (
-        ((row["name"], row.get("source", {}).get("name")),
-         (_num(row["area_m2"], digits=1), row.get("source", {}).get("area_m2")),
-         (_num(row["area_m2"] / M2_PER_PYEONG, digits=2), "계산"), (row["use"], row.get("source", {}).get("use")))
-        for row in building["floors"]
+        ((row["name"], _field_source(row.get("source"), "name")),
+         (_num(row["area_m2"], digits=1), area_source),
+         (_num(row["area_m2"] / M2_PER_PYEONG, digits=2), _calculated(area_source)),
+         (row["use"], _field_source(row.get("source"), "use")))
+        for row in building["floors"] for area_source in (_field_source(row.get("source"), "area_m2"),)
     )) if building["floors"] else ""
     main = ('<main><h1>프로젝트 타당성분석 자료표</h1>' + _grid(_section("토지/건물 현황", _rows(facts) + floors), media)
             + _section("사업비·운영손익 미산출", f'<p>미입력 항목 · {_plain(", ".join(missing))}</p>') + "</main>")
-    checks = _section("검산 경고", "<p>가정값 입력 후 검산 가능</p>" + _lookup_notes(references), "checks")
+    checks = _section("검산 경고", "<p>필수값 입력 후 검산 가능</p>" + _lookup_notes(references), "checks")
     return _document(data["meta"]["project_name"], main, checks, scripts)
 
 
+def _legend(rendered):
+    counts = Counter(re.findall(r'<span class="(got|not-got)"', rendered))
+    text = "진하게 = 공공데이터에서 가져온 값 · 흐리게 = 가져오지 못한 값(직접 입력·추정·미확보)"
+    summary = f'가져옴 {counts["got"]}칸 · 못 가져옴 {counts["not-got"]}칸'
+    return f'<div class="legend" aria-label="값 출처 범례">{text} | <span class="source-counts">{summary}</span></div>'
+
+
 def _document(project, main, checks, scripts):
+    main = main.replace("</h1>", "</h1>" + _legend(main + checks), 1)
     return (f'<!doctype html><html lang="ko"><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width, initial-scale=1">'
             f'<title>{_plain(project)} | 프로젝트 타당성분석 자료표</title><style>{CSS}</style>'

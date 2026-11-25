@@ -67,6 +67,7 @@ class Revenue:
     price_per_pyeong: float | None = None
     sale_rate: float | None = None
     sale_cost: float = 0
+    source: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -165,6 +166,7 @@ class Declared:
     exit_profit: float | None = None
     exit_price_per_pyeong: float | None = None
     exit_basis: Literal["land", "building"] | None = None
+    source: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -260,7 +262,8 @@ def _revenue(data, default_kind, fallback=None):
     if fallback is not None and fallback.kind == kind:
         # Each override has its own quantity and fixed income or expense.
         defaults = {key: value for key, value in vars(fallback).items()
-                    if key not in ("rooms", "area_m2", "monthly_management_income", "sale_cost")}
+                    if key not in ("rooms", "area_m2", "monthly_management_income", "sale_cost", "source")}
+        defaults["source"] = {key: value for key, value in fallback.source.items() if key in defaults and key not in data}
     result = _read(Revenue, {**defaults, "kind": kind, **data}, "revenue")
     if any(getattr(result, name) is None for name in REVENUE_FIELDS[result.kind]):
         raise ValueError(f"revenue: {result.kind} 수입의 필수 가정이 빠졌습니다.")

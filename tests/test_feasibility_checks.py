@@ -145,3 +145,19 @@ def test_c3_lease_rents_use_half_percent_relative_tolerance(value, warns):
     data["declared"] = {"metrics": {"명목임대료": value}}
     findings = {warning["code"] for warning in check(load_property(data))}
     assert ("C3" in findings) == warns
+
+
+def test_warning_values_follow_sources_and_format_complex_c11_values():
+    data = json.loads(YEOKSAM_PRESET.read_text())
+    data["declared"]["total_area_m2"] = 3000
+    data["declared"]["source"] = {"total_area_m2": {"kind": "public", "status": "ok", "source": "건축물대장"}}
+    data["references"] = {"source_mismatches": [
+        {"field": "site.테스트", "manual": [False, "공원"], "public": {"해당": True, "목록": ["가상구역"]},
+         "source": "가상 조회"},
+    ]}
+    report = render_html(load_property(data))
+    assert '표기 <span class="got" title="건축물대장">연면적 3,000.0㎡</span>' in report
+    assert '계산 <span class="not-got">연면적 3,073.0㎡</span>' in report
+    assert '표기 <span class="not-got">아니오 / 공원</span>' in report
+    assert '조회 <span class="got" title="가상 조회">해당: 예 / 목록: 가상구역</span>' in report
+    assert "가정" not in report

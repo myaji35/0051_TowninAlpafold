@@ -1,8 +1,13 @@
 """Build a property skeleton while keeping public data and assumptions distinct."""
 
+import re
 from copy import deepcopy
 
 from . import fetch
+from .checks import _normalized_lot
+
+PARCEL_FIELDS = ("lot", "area_m2", "land_category", "official_price_per_m2")
+EXISTING_BUILDING_FIELDS = ("approval_date", "main_use", "above_floors", "below_floors", "total_area_m2")
 
 
 def _source(result):
@@ -25,19 +30,91 @@ def _merge(target, overrides):
             target[key] = deepcopy(value)
 
 
-def _mark_manual(data, overrides):
-    for section in ("site", "building"):
-        supplied = overrides.get(section, {})
-        if section not in data or not isinstance(supplied, dict):
+def _same_value(manual, public):
+    if type(manual) in (int, float) and type(public) in (int, float):
+        return abs(manual - public) <= abs(public) * 0.005
+    if isinstance(manual, str) and isinstance(public, str):
+        left, right = (re.sub(r"\s+", "", value) for value in (manual, public))
+        if left and right and (left in right or right in left):
+            return True
+        left, right = (re.sub(r"\([^()]*\)", "", value).removesuffix("구역") for value in (left, right))
+        return bool(left) and left == right
+    return manual == public
+
+
+def _merge_sourced_fields(target, supplied, path, mismatches):
+    sources = target.setdefault("source", {})
+    for field, manual in supplied.items():
+        if manual is None or manual == "":
             continue
-        fields = data[section].setdefault("source", {})
-        for key in supplied.keys() - {"source", "parcels", "floors"}:
-            fields[key] = "수기"
+        public, source = target.get(field), sources.get(field)
+        if public is not None and isinstance(source, dict) and source.get("kind") == "공공" and source.get("status") == "ok":
+            if field == "lot" and isinstance(manual, str) and isinstance(public, str):
+                equal = _normalized_lot(manual) == _normalized_lot(public)
+            else:
+                equal = manual == public if field in ("pnu", "lawd_cd") else _same_value(manual, public)
+            if equal:
+                sources[field] = {**source, "manual_match": True}
+                continue
+            mismatches.append({"field": f"{path}.{field}", "manual": deepcopy(manual),
+                               "public": public, "source": source.get("source")})
+            continue
+        target[field], sources[field] = deepcopy(manual), "수기"
+
+
+def _merge_parcels(public, manual, mismatches):
+    unmatched = list(public)
+    parcels = []
+    for index, supplied in enumerate(manual):
+        lot = supplied.get("lot")
+        match = next((parcel for parcel in unmatched if isinstance(lot, str) and parcel.get("lot")
+                      and _normalized_lot(parcel["lot"]) == _normalized_lot(lot)), None)
+        if len(public) == len(manual) == 1:
+            match = public[0]
+        if match is not None:
+            unmatched.remove(match)
+        parcel = deepcopy(match) if match is not None else {}
+        fields = {key: value for key, value in supplied.items() if key != "source"}
+        _merge_sourced_fields(parcel, fields, f"site.parcels[{index}]", mismatches)
+        parcels.append(parcel)
+    parcels.extend(parcel for parcel in unmatched if parcel.get("lot") and parcel.get("area_m2", 0) > 0)
+    return parcels
+
+
+def _apply_assumptions(data, overrides, register):
+    _merge(data, {key: value for key, value in overrides.items() if key not in ("site", "building")})
+    mismatches = []
+    for section in ("site", "building"):
+        if section not in overrides:
+            continue
+        supplied = overrides[section]
+        if not isinstance(supplied, dict):
+            raise ValueError(f"{section}: 수기 가정은 JSON 객체여야 합니다.")
+        target = data[section]
         list_key = "parcels" if section == "site" else "floors"
-        if isinstance(supplied.get(list_key), list):
-            for entry in data[section][list_key]:
-                if isinstance(entry, dict):
-                    entry["source"] = {key: "수기" for key in entry.keys() - {"source"}}
+        if list_key in supplied:
+            items = supplied[list_key]
+            if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+                raise ValueError(f"{section}.{list_key}: 수기 가정은 JSON 객체 목록이어야 합니다.")
+            if list_key == "parcels":
+                public = target["parcels"] or [data["references"]["land_parcel"]]
+                target["parcels"] = _merge_parcels(public, items, mismatches)
+            else:
+                existing = {key: target[key] for key in EXISTING_BUILDING_FIELDS if target.get(key) is not None}
+                if existing and register.get("status") in ("ok", "partial"):
+                    if "above_floors" in existing and "below_floors" in existing:
+                        existing["floor_count"] = len(target["floors"]) or existing["above_floors"] + existing["below_floors"]
+                    data["references"]["existing_building"] = {
+                        **existing, "source": _source({**register, "status": "ok", "reason": None}),
+                    }
+                target["floors"] = [
+                    {**deepcopy(item), "source": {key: "수기" for key in item if key != "source"}}
+                    for item in items
+                ]
+        fields = {key: value for key, value in supplied.items() if key not in ("source", list_key)}
+        _merge_sourced_fields(target, fields, section, mismatches)
+    if mismatches:
+        data["references"]["source_mismatches"] = mismatches
 
 
 def autofill(address, assumptions=None, *, refresh=False):
@@ -58,13 +135,13 @@ def autofill(address, assumptions=None, *, refresh=False):
     if parcel.get("lot") and parcel.get("area_m2", 0) > 0:
         site["parcels"].append(parcel)
     else:
-        for field in ("lot", "area_m2", "land_category", "official_price_per_m2"):
+        for field in PARCEL_FIELDS:
             site["source"][field] = parcel["source"][field]
     _copy_fields(site, land, ("zoning",))
     if uses.get("zoning"):
         site["zoning"], site["source"]["zoning"] = " / ".join(uses["zoning"]), _source(uses)
     _copy_fields(site, {**uses, "districts": " / ".join(uses.get("districts", [])) or None,
-                        "district_plan": (" / ".join(uses["district_plan"]) or "해당 없음")
+                        "district_plan": (" / ".join(uses.get("district_plan", [])) or "해당 없음")
                         if uses.get("status") == "ok" else None}, ("districts", "district_plan"))
     building = {"floors": deepcopy(register.get("floors", [])), "source": {}}
     for floor in building["floors"]:
@@ -72,7 +149,7 @@ def autofill(address, assumptions=None, *, refresh=False):
     title_status = {}
     if "title" in register.get("unavailable", {}):
         title_status = {"status": "error", "reason": register["unavailable"]["title"]}
-    elif "title" in register:
+    elif "title" in register and register.get("status") in ("ok", "partial"):
         title_status = {"status": "ok", "reason": None}
     _copy_fields(building, {**register, **register.get("title", {}), **title_status},
                  ("total_area_m2", "coverage_pct", "far_pct", "footprint_m2",
@@ -92,6 +169,5 @@ def autofill(address, assumptions=None, *, refresh=False):
     if assumptions is not None:
         if not isinstance(assumptions, dict):
             raise ValueError("수기 가정은 JSON 객체여야 합니다.")
-        _merge(data, assumptions)
-        _mark_manual(data, assumptions)
+        _apply_assumptions(data, assumptions, register)
     return data

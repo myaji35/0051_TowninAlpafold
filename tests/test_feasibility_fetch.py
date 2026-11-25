@@ -1,5 +1,6 @@
 import io
 import json
+import re
 import socket
 from datetime import datetime
 from http.client import IncompleteRead
@@ -10,8 +11,10 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from feasibility import fetch
+from feasibility import check, load_property
 from feasibility.autofill import autofill
 from feasibility.cli import main
+from feasibility.render import render_html
 
 FIXTURES = Path(__file__).parent / "fixtures" / "feasibility"
 ADDRESS = "가상시 가상구 시험동 42-7"
@@ -167,8 +170,8 @@ def test_autofill_and_cli_keep_trades_in_references(fake_api, tmp_path):
                    "site": {"zoning": "수기 용도지역"}, "acquisition": {"price": 2_000_000_000},
                    "operation": {"revenue": {"monthly_rent_per_pyeong": 100_000, "vacancy": 0.1}}}
     data = autofill(ADDRESS, assumptions)
-    assert data["site"]["zoning"] == "수기 용도지역"
-    assert data["site"]["source"]["zoning"] == "수기"
+    assert data["site"]["zoning"] == "일반상업지역"
+    assert data["site"]["source"]["zoning"]["status"] == "ok"
     assert data["site"]["parcels"][0]["source"]["area_m2"]["source"] == "브이월드 토지특성"
     assert data["references"]["trade_prices"]["trades"]
     path = tmp_path / "assumptions.json"
@@ -178,9 +181,9 @@ def test_autofill_and_cli_keep_trades_in_references(fake_api, tmp_path):
     result = json.loads((output / "feasibility.json").read_text())
     assert result["costs"]["purchase"] == 2_000_000_000
     assert result["references"]["trade_prices"]["trades"]
-    assert result["property"]["site"]["source"]["zoning"] == "수기"
+    assert result["property"]["site"]["source"]["zoning"]["status"] == "ok"
     report = (output / "feasibility.html").read_text()
-    assert 'id="map"' in report and "수기 용도지역" in report
+    assert 'id="map"' in report and "주의 C11" in report
 
 
 def test_address_without_keys_or_assumptions_writes_incomplete_report(sandbox):
@@ -395,3 +398,157 @@ def test_address_does_not_derive_pnu_from_admin_district_code(fake_api, monkeypa
     assert result["pnu"] is None and result["lawd_cd"] is None
     assert result["lot"] == "42-7"
     assert "법정동코드 미확보" in result["reason"]
+
+
+def _report_assumptions(**sections):
+    return {
+        "meta": {"asset_type": "office", "scheme": "hold"},
+        "acquisition": {"price": 2_000_000_000},
+        "operation": {"revenue": {"monthly_rent_per_pyeong": 100_000, "vacancy": 0.1}},
+        **sections,
+    }
+
+
+def test_autofill_matches_parcel_and_scalar_sources_field_by_field(fake_api):
+    assumptions = _report_assumptions(
+        site={"parcels": [{"lot": "42-7", "area_m2": 185.9, "official_price_per_m2": 2_600_000}],
+              "zoning": "일반상업지역", "district_plan": "수기 계획"},
+        building={"total_area_m2": 476, "main_use": "숙박시설"},
+    )
+    data = autofill(ADDRESS, assumptions)
+    site, building = data["site"], data["building"]
+    parcel, = site["parcels"]
+    assert (parcel["area_m2"], parcel["land_category"], parcel["official_price_per_m2"]) == (185, "대", 2_500_000)
+    for source in (parcel["source"]["lot"], parcel["source"]["area_m2"], site["source"]["zoning"],
+                   building["source"]["total_area_m2"]):
+        assert source["kind"] == "공공" and source["manual_match"] is True
+    assert parcel["source"]["land_category"]["kind"] == "공공"
+    assert parcel["source"]["official_price_per_m2"]["kind"] == site["source"]["district_plan"]["kind"] == "공공"
+    assert building["source"]["main_use"]["kind"] == "공공"
+    records = {item["field"]: item for item in data["references"]["source_mismatches"]}
+    assert records["site.parcels[0].official_price_per_m2"] == {
+        "field": "site.parcels[0].official_price_per_m2", "manual": 2_600_000,
+        "public": 2_500_000, "source": "브이월드 토지특성",
+    }
+    assert records["site.district_plan"]["public"] == "지구단위계획구역"
+    assert records["building.main_use"]["public"] == "업무시설"
+
+    prop = load_property(data)
+    findings = [warning for warning in check(prop) if warning["code"] == "C11"]
+    assert len(findings) == 3
+    assert all(warning["severity"] == "warn" for warning in findings)
+    assert any(warning["declared"] == 2_600_000 and warning["computed"] == 2_500_000 for warning in findings)
+    assert "주의 C11" in render_html(prop)
+
+
+def test_autofill_pairs_one_parcel_even_when_lot_differs(fake_api):
+    data = autofill(ADDRESS, _report_assumptions(site={"parcels": [{"lot": "17-3"}]}))
+    parcel, = data["site"]["parcels"]
+    assert (parcel["lot"], parcel["area_m2"], parcel["source"]["lot"]["kind"]) == ("42-7", 185, "공공")
+    assert parcel["source"]["area_m2"]["kind"] == "공공"
+    assert data["references"]["source_mismatches"] == [{
+        "field": "site.parcels[0].lot", "manual": "17-3", "public": "42-7", "source": "브이월드 주소",
+    }]
+
+
+def test_planned_floors_keep_existing_building_summary(fake_api):
+    assumptions = _report_assumptions(building={
+        "main_use": "계획 숙박시설",
+        "floors": [{"name": "계획 1층", "area_m2": 80, "level": "above", "use": "업무시설"}],
+    })
+    data = autofill(ADDRESS, assumptions)
+    floor, = data["building"]["floors"]
+    assert floor["name"] == "계획 1층"
+    assert floor["source"] == {key: "수기" for key in ("name", "area_m2", "level", "use")}
+    existing = data["references"]["existing_building"]
+    assert (existing["approval_date"], existing["main_use"], existing["above_floors"],
+            existing["below_floors"], existing["total_area_m2"], existing["floor_count"]) == (
+                "20250101", "업무시설", 2, 1, 475, 3)
+    assert existing["source"]["kind"] == "공공"
+    report = render_html(load_property(data))
+    assert '기존 건물(건축물대장)</th><td><span class="got"' in report
+    assert "2025-01-01 사용승인 · 업무시설 · 지상2/지하1 · 475㎡" in report
+    assert '연면적</th><td><span class="not-got">80.0㎡' in report
+
+
+def test_html_source_legend_counts_rendered_values(fake_api):
+    report = render_html(load_property(autofill(ADDRESS, _report_assumptions())))
+    assert '</h1><div class="legend"' in report
+    got, not_got = (len(re.findall(f'<span class="{kind}"', report)) for kind in ("got", "not-got"))
+    assert got > 0 and not_got > 0
+    assert f"가져옴 {got}칸 · 못 가져옴 {not_got}칸" in report
+    assert 'title="브이월드 토지특성 · 2025-01-28T00:00:00+09:00"' in report
+    assert '토지 면적 합계</th><td><span class="got">' in report
+    assert '총 사업비</th><td><span class="not-got">' in report
+    assert ">브이월드 토지특성" not in report and ">2025-01-28T" not in report
+    assert "가정" not in report and 'class="badge' not in report and "<small" not in report
+
+
+def test_manual_hotel_cli_report_marks_address_got_and_project_metadata_plain(tmp_path):
+    hotel = Path(__file__).resolve().parents[1] / "feasibility" / "presets" / "yeoksam_hotel_mg_2026-11-24.json"
+    assert main(["--input", str(hotel), "--out", str(tmp_path), "--no-pdf"]) == 0
+    report = (tmp_path / "feasibility.html").read_text()
+    assert '주소</th><td><span class="got" title="입력 주소">서울 강남구 역삼동 678-8' in report
+    assert "프로젝트명</th><td>역삼역 신축호텔</td>" in report
+    assert '건축물개요 · 매매가</th><td><span class="not-got">' in report
+    assert "가정" not in report and 'class="badge' not in report and "<small" not in report
+
+
+def test_yeoksam_lookup_wins_and_only_lot_triggers_c11(monkeypatch):
+    hotel = Path(__file__).resolve().parents[1] / "feasibility" / "presets" / "yeoksam_hotel_mg_2026-11-24.json"
+    assumptions = json.loads(hotel.read_text())
+    address = assumptions["site"]["address"]
+    pnu = "9999912345106780008"
+    monkeypatch.setattr(fetch, "resolve_address",
+                        lambda *args, **kwargs: {"status": "ok", "lot": "678-8", "pnu": pnu,
+                                                 "source": "브이월드 주소"})
+    monkeypatch.setattr(fetch, "land_characteristics",
+                        lambda *args, **kwargs: {"status": "ok", "area_m2": 332.9, "land_category": "대",
+                                                 "official_price_per_m2": 25_190_000})
+    monkeypatch.setattr(fetch, "land_use",
+                        lambda *args, **kwargs: {"status": "ok", "zoning": ["도시지역", "일반상업지역", "기타지역"],
+                                                 "district_plan": ["지구단위계획구역"]})
+    monkeypatch.setattr(fetch, "building_register", lambda *args, **kwargs: {"status": "error"})
+    prop = load_property(autofill(address, assumptions))
+    assert prop.site.parcels[0].lot == "678-8"
+    assert prop.site.zoning == "도시지역 / 일반상업지역 / 기타지역"
+    assert prop.site.district_plan == "지구단위계획구역"
+    findings = [warning for warning in check(prop) if warning["code"] in ("C1", "C11")]
+    assert findings == [{
+        "code": "C11", "severity": "warn", "declared": "826-7", "computed": "678-8",
+        "message": "직접 입력값이 공공데이터와 다릅니다(site.parcels[0].lot) — 조회값 사용",
+    }]
+
+
+def test_failed_lookup_and_null_fields_do_not_create_mismatches(fake_api, monkeypatch):
+    monkeypatch.setattr(fetch, "land_characteristics",
+                        lambda *args, **kwargs: {"status": "error", "area_m2": 185, "official_price_per_m2": None})
+    monkeypatch.setattr(fetch, "land_use",
+                        lambda *args, **kwargs: {"status": "ok", "zoning": [], "district_plan": []})
+    data = autofill(ADDRESS, _report_assumptions(site={
+        "parcels": [{"lot": "42-7", "area_m2": 80, "official_price_per_m2": 123}], "zoning": "직접 입력",
+    }))
+    parcel, = data["site"]["parcels"]
+    assert (parcel["area_m2"], parcel["official_price_per_m2"], data["site"]["zoning"]) == (80, 123, "직접 입력")
+    assert parcel["source"]["area_m2"] == parcel["source"]["official_price_per_m2"] == "수기"
+    assert "source_mismatches" not in data["references"]
+
+
+@pytest.mark.parametrize(("status", "title", "has_existing"), [
+    ("ok", {"approval_date": "19801215", "above_floors": 5, "below_floors": None}, True),
+    ("ok", {"approval_date": None, "above_floors": None, "below_floors": None}, False),
+    ("error", {"approval_date": "19801215", "above_floors": 5, "below_floors": 1}, False),
+])
+def test_existing_building_omits_null_fields_and_failed_lookups(fake_api, monkeypatch, status, title, has_existing):
+    monkeypatch.setattr(fetch, "building_register",
+                        lambda *args, **kwargs: {"status": status, "title": title, "source": "건축HUB",
+                                                 "floors": [{"name": "1층", "level": "above",
+                                                             "area_m2": 80, "use": "업무시설"}]})
+    data = autofill(ADDRESS, _report_assumptions(building={
+        "floors": [{"name": "계획 1층", "level": "above", "area_m2": 80, "use": "업무시설"}],
+    }))
+    existing = data["references"].get("existing_building")
+    assert bool(existing) == has_existing
+    if has_existing:
+        assert "below_floors" not in existing and "floor_count" not in existing
+        assert "1980-12-15 사용승인" in render_html(load_property(data))
