@@ -13,16 +13,8 @@ def _divide(numerator, denominator):
     return numerator / denominator if denominator else None
 
 
-def trade_comparison(reference, asset_type, address, *, purchase_price=None, land_pyeong=None, exit_unit_price=None):
-    """Summarize whole-building comparables and express the median relative to project prices."""
-    reference = reference or {}
-    if reference.get("status") != "ok":
-        return {"reason": reference.get("reason") or "실거래 조회 자료 없음"}
-
-    use_keyword = {"hotel": "숙박", "office": "업무", "retail": "근린생활"}.get(asset_type)
-    district_scope = "".join(str(reference.get("district_name") or "").split())
-    candidates = []
-    for trade in reference.get("trades") or []:
+def whole_building_trades(trades):
+    for trade in trades or ():
         if not isinstance(trade, dict):
             continue
         area, amount = trade.get("land_area_m2"), trade.get("amount")
@@ -32,6 +24,21 @@ def trade_comparison(reference, asset_type, address, *, purchase_price=None, lan
             day = date.fromisoformat(trade.get("date")).isoformat()
         except (TypeError, ValueError):
             continue
+        unit_price = amount / (area / M2_PER_PYEONG) if area / M2_PER_PYEONG else None
+        if unit_price is not None and math.isfinite(unit_price):
+            yield {**trade, "date": day, "unit_price": unit_price}
+
+
+def trade_comparison(reference, asset_type, address, *, purchase_price=None, land_pyeong=None, exit_unit_price=None):
+    """Summarize whole-building comparables and express the median relative to project prices."""
+    reference = reference or {}
+    if reference.get("status") != "ok":
+        return {"reason": reference.get("reason") or "실거래 조회 자료 없음"}
+
+    use_keyword = {"hotel": "숙박", "office": "업무", "retail": "근린생활"}.get(asset_type)
+    district_scope = "".join(str(reference.get("district_name") or "").split())
+    candidates = []
+    for trade in whole_building_trades(reference.get("trades")):
         district = "".join(str(trade.get("district_name") or "").split())
         if district_scope:
             same_district = district == district_scope
@@ -39,9 +46,8 @@ def trade_comparison(reference, asset_type, address, *, purchase_price=None, lan
             district_pattern = r"\s*".join(map(re.escape, district))
             same_district = bool(district and re.search(rf"(?<!\w){district_pattern}(?![가-힣A-Za-z])", address))
         same_use = bool(use_keyword and use_keyword in str(trade.get("use") or ""))
-        unit_price = amount / (area / M2_PER_PYEONG) if area / M2_PER_PYEONG else None
-        if unit_price is not None and math.isfinite(unit_price):
-            candidates.append((day, amount, area, unit_price, same_district, same_use))
+        candidates.append((trade["date"], trade["amount"], trade["land_area_m2"], trade["unit_price"],
+                           same_district, same_use))
     if not candidates:
         return {"reason": "토지면적이 확인된 건물 통째 거래 없음"}
 
