@@ -28,6 +28,19 @@ VWORLD_TEMPORARY_CODES = {
     "SYSTEM_ERROR", "TEMPORARY_ERROR", "UNKNOWN_ERROR", "INTERNAL_ERROR",
     "SERVER_ERROR", "REQUEST_TIMEOUT", "TIMEOUT", "SERVICE_UNAVAILABLE", "TOO_MANY_REQUESTS",
 }
+LAND_EXTRA_FIELDS = {
+    "road_frontage": ("roadSideCodeNm", "roadSideTpCodeNm"),
+    "topography_elevation": ("tpgrphHgCodeNm",),
+    "topography_shape": ("tpgrphFrmCodeNm",),
+    "land_use_status": ("ladUseSittnCodeNm", "landUseSittnCodeNm", "ladUseSittnNm"),
+}
+BUILDING_EXTRA_TEXT_FIELDS = {"structure": "strctCdNm", "building_name": "bldNm"}
+BUILDING_EXTRA_MEASUREMENTS = {"height_m": "heit", "land_area_m2": "platArea"}
+BUILDING_EXTRA_COUNTS = {
+    "parking_indoor_self": "indrAutoUtcnt", "parking_indoor_mechanical": "indrMechUtcnt",
+    "parking_outdoor_self": "oudrAutoUtcnt", "parking_outdoor_mechanical": "oudrMechUtcnt",
+    "elevators_passenger": "rideUseElvtCnt", "elevators_emergency": "emgenUseElvtCnt",
+}
 
 
 class LookupError(ValueError):
@@ -103,6 +116,19 @@ def _lookup(identifier, operation, source, key_name, fetch, refresh):
     if result["status"] == "ok":
         _write_cache(path, operation, result)
     return result
+
+
+def _lookup_v2(identifier, operation, source, key_name, fetch, refresh, extra_fields, *, section=None):
+    result = _lookup(identifier, f"{operation}:v2", source, key_name, fetch, refresh)
+    if result["status"] == "ok":
+        return result
+    legacy = _read_cache(CACHE_DIR / f"{identifier}.json").get(operation)
+    if not isinstance(legacy, dict) or legacy.get("status") != "ok":
+        return result
+    missing = dict.fromkeys(extra_fields)
+    if section is None:
+        return {**legacy, **missing}
+    return {**legacy, section: {**(legacy.get(section) or {}), **missing}}
 
 
 def _request(endpoint, **params):
@@ -313,12 +339,15 @@ def land_characteristics(pnu, *, refresh=False):
             raise LookupError("토지특성 항목 없음")
         latest = max(rows, key=lambda row: (_integer(row.get("stdrYear")) or 0,
                                            _integer(row.get("stdrMt")) or 0))
+        extra = {name: next((latest[field] for field in fields if latest.get(field) not in (None, "")), None)
+                 for name, fields in LAND_EXTRA_FIELDS.items()}
         return {"area_m2": _number(latest.get("lndpclAr")), "land_category": latest.get("lndcgrCodeNm"),
                 "official_price_per_m2": _number(latest.get("pblntfPclnd")),
                 "year": _integer(latest.get("stdrYear")),
-                "zoning": latest.get("prposArea1Nm") or latest.get("prposArea2Nm")}
+                "zoning": latest.get("prposArea1Nm") or latest.get("prposArea2Nm"), **extra}
 
-    return _lookup(_identifier(pnu), "land", "브이월드 토지특성", "VWORLD_API_KEY", fetch, refresh)
+    return _lookup_v2(_identifier(pnu), "land", "브이월드 토지특성", "VWORLD_API_KEY", fetch, refresh,
+                      LAND_EXTRA_FIELDS)
 
 
 def land_use(pnu, *, refresh=False):
@@ -415,6 +444,10 @@ def building_register(pnu, *, refresh=False):
         title_values.update(main_use=title.get("mainPurpsCdNm"), approval_date=title.get("useAprDay"),
                             above_floors=_integer(title.get("grndFlrCnt")),
                             below_floors=_integer(title.get("ugrndFlrCnt")))
+        title_values.update({name: title.get(field) or None for name, field in BUILDING_EXTRA_TEXT_FIELDS.items()})
+        title_values["structure"] = title_values["structure"] or title.get("etcStrct") or None
+        title_values.update({name: _number(title.get(field)) for name, field in BUILDING_EXTRA_MEASUREMENTS.items()})
+        title_values.update({name: _integer(title.get(field)) for name, field in BUILDING_EXTRA_COUNTS.items()})
         grouped = {}
         # Prefer the selected building when the provider supplies building identifiers.
         for row in floors:
@@ -439,7 +472,9 @@ def building_register(pnu, *, refresh=False):
             status = {"status": "partial" if titles else "error", "reason": " / ".join(unavailable.values())}
         return {"title": title_values, "floors": list(grouped.values()), "unavailable": unavailable, **status}
 
-    return _lookup(_identifier(pnu), "building", "국토교통부 건축HUB", "DATA_GO_KR_KEY", fetch, refresh)
+    return _lookup_v2(_identifier(pnu), "building", "국토교통부 건축HUB", "DATA_GO_KR_KEY", fetch, refresh,
+                      (*BUILDING_EXTRA_TEXT_FIELDS, *BUILDING_EXTRA_MEASUREMENTS, *BUILDING_EXTRA_COUNTS),
+                      section="title")
 
 
 def trade_prices(lawd_cd, months=12, *, district_name=None, refresh=False):

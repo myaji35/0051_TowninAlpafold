@@ -165,11 +165,18 @@ def autofill(address, assumptions=None, *, refresh=False):
     _copy_fields(building, {**register, **register.get("title", {}), **title_status},
                  ("total_area_m2", "coverage_pct", "far_pct", "footprint_m2",
                   "main_use", "approval_date", "above_floors", "below_floors"))
+    building_extra_fields = (*fetch.BUILDING_EXTRA_TEXT_FIELDS, *fetch.BUILDING_EXTRA_MEASUREMENTS,
+                             *fetch.BUILDING_EXTRA_COUNTS)
     data = {
         "meta": {"project_name": address},
         "site": site, "building": building,
         "acquisition": {}, "operation": {"revenue": {}},
         "references": {"trade_prices": trades, "land_parcel": parcel,
+                       "land_use": {"designations": deepcopy(uses.get("designations", [])), "source": _source(uses)},
+                       "land_extra": {**{field: land.get(field) for field in fetch.LAND_EXTRA_FIELDS},
+                                      "source": _source(land)},
+                       "building_extra": {**{field: register.get("title", {}).get(field) for field in building_extra_fields},
+                                          "source": _source({**register, **title_status})},
                        "lookup_status": {label: _source(result) for label, result in (
                            ("주소", located), ("토지특성", land), ("토지이용계획", uses),
                            ("건축물대장", register), ("실거래가", trades))}},

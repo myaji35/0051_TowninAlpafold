@@ -14,7 +14,7 @@ from .registry import restriction_label
 
 ASSETS = {"hotel": "숙박", "office": "오피스", "retail": "상가", "residential": "주거", "other": "기타"}
 SCHEMES = {"develop": "신축개발", "remodel": "리모델링", "hold": "매입보유"}
-FACT_SOURCES = {"공공", "공공데이터", "public", "등기부"}
+FACT_SOURCES = {"공공", "공공데이터", "public", "등기부", "법령"}
 ADDRESS_SOURCE = {"kind": "주소확정", "source": "입력 주소"}
 METADATA = "문서정보"
 CSS = """
@@ -874,9 +874,9 @@ def _legend(rendered):
     return f'<div class="legend" aria-label="값 출처 범례">{text} | <span class="source-counts">{summary}</span></div>'
 
 
-def _document(project, main, checks, scripts):
+def _document(project, main, checks, scripts, title="프로젝트 타당성분석 자료표"):
     main = main.replace("</h1>", "</h1>" + _legend(main + checks), 1)
     return (f'<!doctype html><html lang="ko"><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width, initial-scale=1">'
-            f'<title>{_plain(project)} | 프로젝트 타당성분석 자료표</title><style>{CSS}</style>'
+            f'<title>{_plain(project)} | {_plain(title)}</title><style>{CSS}</style>'
             f'<body>{main}{checks}{scripts}</body></html>')

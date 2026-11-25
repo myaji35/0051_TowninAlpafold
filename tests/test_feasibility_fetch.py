@@ -101,7 +101,7 @@ def test_vworld_profiles_merge_in_pnu_cache(fake_api):
     assert all(result["status"] == "ok" and result["fetched_at"] and result["source"]
                for result in (resolved, land, uses))
     cache = json.loads((fetch.CACHE_DIR / f"{PNU}.json").read_text())
-    assert set(cache) == {"land", "land_use:v2"}
+    assert set(cache) == {"land:v2", "land_use:v2"}
     assert fetch.resolve_address(ADDRESS) == resolved
     assert fetch.land_characteristics(PNU) == land
     assert len(fake_api) == 3
@@ -263,7 +263,7 @@ def test_vworld_retries_only_failed_page_and_uses_latest_year(fake_api, monkeypa
 def test_vworld_exhausts_retries_and_requeries_old_error_cache(fake_api, monkeypatch, capsys):
     path = fetch.CACHE_DIR / f"{PNU}.json"
     path.parent.mkdir()
-    path.write_text(json.dumps({"land": {"status": "error", "reason": "오래된 오류"}}))
+    path.write_text(json.dumps({"land:v2": {"status": "error", "reason": "오래된 오류"}}))
     original = fetch.urllib.request.urlopen
     attempts = []
 
@@ -626,3 +626,58 @@ def test_rules_require_successful_zoning_lookup(fake_api, monkeypatch):
         site={"zoning": "일반상업지역"},
     ))["site"]
     assert "coverage_limit_pct" not in site and "far_base_pct" not in site
+
+
+@pytest.mark.parametrize("legacy_exists", [True, False])
+def test_land_v2_authentication_failure_reuses_legacy_success(fake_api, monkeypatch, legacy_exists):
+    path = fetch.CACHE_DIR / f"{PNU}.json"
+    legacy = {"status": "ok", "source": "기존 토지특성", "fetched_at": "2025-01-15T09:00:00+09:00", "reason": None,
+              "area_m2": 332.9, "land_category": "대", "official_price_per_m2": 25_190_000}
+    if legacy_exists:
+        path.parent.mkdir()
+        path.write_text(json.dumps({"land": legacy}))
+    calls = []
+
+    def request(url, timeout):
+        calls.append(url)
+        return io.BytesIO(b'{"resultCode":"INCORRECT_KEY"}')
+
+    monkeypatch.setattr(fetch.urllib.request, "urlopen", request)
+    result = fetch.land_characteristics(PNU, refresh=True)
+    assert len(calls) == 5
+    if legacy_exists:
+        assert result == {**legacy, **dict.fromkeys(fetch.LAND_EXTRA_FIELDS)}
+        assert json.loads(path.read_text()) == {"land": legacy}
+    else:
+        assert result["status"] == "error"
+        assert "INCORRECT_KEY" in result["reason"]
+        assert not path.exists()
+
+
+@pytest.mark.parametrize("failure", ["partial", "error", "missing_key"])
+@pytest.mark.parametrize("legacy_exists", [True, False])
+def test_building_v2_failure_reuses_legacy_success(fake_api, monkeypatch, failure, legacy_exists):
+    path = fetch.CACHE_DIR / f"{PNU}.json"
+    legacy = {"status": "ok", "source": "기존 건축HUB", "fetched_at": "2025-01-15T09:00:00+09:00",
+              "reason": None, "title": {"total_area_m2": 500}, "floors": [], "unavailable": {}}
+    if legacy_exists:
+        path.parent.mkdir()
+        path.write_text(json.dumps({"building": legacy}))
+    mock_request = fetch.urllib.request.urlopen
+    if failure == "missing_key":
+        monkeypatch.delenv("DATA_GO_KR_KEY")
+
+    def request(url, timeout):
+        if failure == "partial" and urlsplit(url).path.endswith("getBrTitleInfo"):
+            return mock_request(url, timeout)
+        return io.BytesIO(b'{"response":{"header":{"resultCode":"22","resultMsg":"LIMIT EXCEEDED"}}}')
+
+    monkeypatch.setattr(fetch.urllib.request, "urlopen", request)
+    result = fetch.building_register(PNU)
+    if legacy_exists:
+        extras = (*fetch.BUILDING_EXTRA_TEXT_FIELDS, *fetch.BUILDING_EXTRA_MEASUREMENTS, *fetch.BUILDING_EXTRA_COUNTS)
+        assert result == {**legacy, "title": {**legacy["title"], **dict.fromkeys(extras)}}
+        assert json.loads(path.read_text()) == {"building": legacy}
+    else:
+        assert result["status"] == failure
+        assert not path.exists()
