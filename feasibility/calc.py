@@ -1,12 +1,65 @@
 """Financial and physical calculations. Monetary values are in won."""
 
+import math
+import re
 from dataclasses import replace
+from datetime import date
+from statistics import median, quantiles
 
 M2_PER_PYEONG = 3.3058
 
 
 def _divide(numerator, denominator):
     return numerator / denominator if denominator else None
+
+
+def trade_comparison(reference, asset_type, address, *, purchase_price=None, land_pyeong=None, exit_unit_price=None):
+    """Summarize whole-building comparables and express the median relative to project prices."""
+    reference = reference or {}
+    if reference.get("status") != "ok":
+        return {"reason": reference.get("reason") or "실거래 조회 자료 없음"}
+
+    use_keyword = {"hotel": "숙박", "office": "업무", "retail": "근린생활"}.get(asset_type)
+    district_scope = "".join(str(reference.get("district_name") or "").split())
+    candidates = []
+    for trade in reference.get("trades") or []:
+        if not isinstance(trade, dict):
+            continue
+        area, amount = trade.get("land_area_m2"), trade.get("amount")
+        if not all(type(value) in (int, float) and math.isfinite(value) and value > 0 for value in (area, amount)):
+            continue
+        try:
+            day = date.fromisoformat(trade.get("date")).isoformat()
+        except (TypeError, ValueError):
+            continue
+        district = "".join(str(trade.get("district_name") or "").split())
+        if district_scope:
+            same_district = district == district_scope
+        else:
+            district_pattern = r"\s*".join(map(re.escape, district))
+            same_district = bool(district and re.search(rf"(?<!\w){district_pattern}(?![가-힣A-Za-z])", address))
+        same_use = bool(use_keyword and use_keyword in str(trade.get("use") or ""))
+        unit_price = amount / (area / M2_PER_PYEONG) if area / M2_PER_PYEONG else None
+        if unit_price is not None and math.isfinite(unit_price):
+            candidates.append((day, amount, area, unit_price, same_district, same_use))
+    if not candidates:
+        return {"reason": "토지면적이 확인된 건물 통째 거래 없음"}
+
+    # Keep all districts in the summary and prefer local, use-matched records when presenting examples.
+    unique = {}
+    for row in sorted(candidates, key=lambda row: (row[4], row[5], row[0]), reverse=True):
+        unique.setdefault(row[:3], row)
+    rows = list(unique.values())
+    prices = [row[3] for row in rows]
+    center = median(prices)
+    quartiles = quantiles(prices, n=4, method="inclusive") if len(prices) > 1 else [center] * 3
+    months = [row[0][:7] for row in rows]
+    same_use = [{"date": day, "amount": amount, "unit_price": unit_price}
+                for day, amount, _, unit_price, _, matches in rows if matches][:3]
+    purchase_unit_price = _divide(purchase_price, land_pyeong) if purchase_price is not None else None
+    return {"count": len(rows), "period": (min(months), max(months)), "median": center,
+            "q1": quartiles[0], "q3": quartiles[2], "same_use": same_use,
+            "purchase_ratio": _divide(center, purchase_unit_price), "exit_ratio": _divide(center, exit_unit_price)}
 
 
 def _floor_hotel_rooms(floor):

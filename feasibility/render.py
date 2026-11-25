@@ -8,7 +8,7 @@ import re
 from collections import Counter
 from types import SimpleNamespace
 
-from .calc import M2_PER_PYEONG, _revenue_rows, calculate
+from .calc import M2_PER_PYEONG, _revenue_rows, calculate, trade_comparison
 from .checks import _normalized_lot, address_lot, check, source_mismatch_message
 
 ASSETS = {"hotel": "숙박", "office": "오피스", "retail": "상가", "residential": "주거", "other": "기타"}
@@ -38,6 +38,9 @@ th { background:var(--tint); }
 .header th { width:29%; }
 .media-stack { display:flex; flex-direction:column; min-width:0; }
 .media-stack section { display:flex; flex:1; flex-direction:column; }
+.media-stack .purchase { flex:0 0 auto; }
+.trade-market { border:0; }
+.trade-market h2 { background:var(--tint); color:#132c32; }
 .media { position:relative; min-height:106px; flex:1; display:grid; place-items:center;
   background:#eef6f7; overflow:hidden; }
 .media img, #map { position:absolute; inset:0; width:100%; height:100%; }
@@ -335,7 +338,40 @@ def _building(prop, areas):
     return _rows(area_rows) + _table(("층", "㎡", "평", "용도"), floor_rows) + _rows(facts)
 
 
-def _media(prop):
+def _trade_market(prop, result):
+    reference = prop.references.get("trade_prices") or {}
+    exit_result = (result or {}).get("exit") or {}
+    summary = trade_comparison(
+        reference, prop.meta.asset_type, prop.site.parcel_address or prop.site.address,
+        purchase_price=prop.acquisition.price,
+        land_pyeong=(result or {}).get("areas", {}).get("land_pyeong"),
+        exit_unit_price=exit_result.get("land_price_per_pyeong"),
+    )
+    source = {"kind": "공공", **{key: reference.get(key) for key in ("source", "fetched_at", "status")}}
+    if "reason" in summary:
+        return _section("주변 실거래 시세(토지평당가)",
+                        f'<p>{_cell(None, {**source, "reason": summary["reason"]})}</p>', "trade-market")
+
+    start, end = summary["period"]
+    period = start if start == end else f"{start}~{end}"
+    center, lower, upper = (_num(summary[key] / 10_000) for key in ("median", "q1", "q3"))
+    examples = " / ".join(
+        f'{trade["date"]} · {_money(trade["amount"])} · {_unit_price(trade["unit_price"])}'
+        for trade in summary["same_use"]
+    )
+    rows = [
+        ("거래 표본", f'건물 통째 거래 {summary["count"]:,}건 · {period}', source),
+        ("중앙값 / 하위25%~상위25%", f"{center} / {lower}~{upper}만 원/평", source),
+        ("같은 용도 사례", examples or "미확보(같은 용도 거래 없음)", source),
+        ("매입가 토지평당가 대비 중앙값", _num(summary["purchase_ratio"], "배", 2, "미확보(매입 평당가 없음)"),
+         FINANCIAL_CALC),
+        ("매각 토지평당가 대비 중앙값", _num(summary["exit_ratio"], "배", 2, "미확보(매각 평당가 없음)"),
+         FINANCIAL_CALC),
+    ]
+    return _section("주변 실거래 시세(토지평당가)", _rows(rows), "trade-market")
+
+
+def _media(prop, result=None):
     site = prop.site
     scripts = ""
     map_body = "좌표 미확보"
@@ -386,10 +422,11 @@ function drawPropertyMap() {{
     photo_source = _cell("입력 사진", site.source.get("photo")) if has_photo else ""
     if not has_photo:
         photo = _cell(photo)
-    purchase = _section("부동산 매입현황", _rows([
+    purchase_rows = _rows([
         ("매입 대상", site.address, _address_source(site)),
         ("매입가", _money(prop.acquisition.price), "수기"),
-    ]))
+    ])
+    purchase = _section("부동산 매입현황", purchase_rows + _trade_market(prop, result), "purchase")
     return ('<aside class="media-stack">' + purchase
             + _section("지도", f'<div class="media">{map_body}</div>{map_source}')
             + _section("사진", f'<div class="media">{photo}</div>{photo_source}') + "</aside>"), scripts
@@ -701,7 +738,7 @@ def render_html(prop, result=None, warnings=None):
                ("회사명", meta.company, METADATA), ("연락처", meta.contact, METADATA)]),
         style="header",
     )
-    media, scripts = _media(prop)
+    media, scripts = _media(prop, result)
     alerts = ""
     for warning in warnings:
         severity = warning["severity"]
@@ -737,9 +774,10 @@ def _lookup_notes(references):
 def render_incomplete(data, input_dir, summary, missing):
     """Render the factual portions of an address lookup without financial guesses."""
     site_data = data["site"]
-    site = SimpleNamespace(latitude=None, longitude=None, photo=None)
+    site = SimpleNamespace(latitude=None, longitude=None, photo=None, parcel_address=None)
     vars(site).update(site_data)
-    prop = SimpleNamespace(site=site, input_dir=input_dir,
+    prop = SimpleNamespace(site=site, input_dir=input_dir, references=data["references"],
+                           meta=SimpleNamespace(asset_type=data["meta"].get("asset_type")),
                            acquisition=SimpleNamespace(price=data["acquisition"].get("price")))
     media, scripts = _media(prop)
     references = data["references"]

@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from feasibility import calculate, load_property
+from feasibility.calc import trade_comparison
 from feasibility.render import render_html
 
 PRESETS = Path(__file__).resolve().parents[1] / "feasibility" / "presets"
@@ -208,3 +209,70 @@ def test_direct_footprint_and_adr_follow_input_sources():
     data["building"]["source"]["footprint_m2"] = {**fetched, "status": "error"}
     report = render_html(load_property(data))
     assert '건축면적</th><td><span class="not-got" title="가상 조회">' in report
+
+
+@pytest.fixture
+def nearby_trades():
+    values = [
+        ("2025-01-11", 1_000_000_000, "숙박시설", "시험동"),
+        ("2025-02-12", 2_000_000_000, "업무시설", "시험동"),
+        ("2025-03-13", 3_000_000_000, "관광숙박시설", "시험동"),
+        ("2025-04-14", 4_000_000_000, "숙박시설", "다른동"),
+        ("2025-05-15", 5_000_000_000, "숙박시설", "다른동"),
+    ]
+    trades = [{"date": day, "amount": amount, "land_area_m2": 330.58, "building_area_m2": 500,
+               "use": use, "district_name": district} for day, amount, use, district in values]
+    return {"status": "ok", "source": "가상 실거래 조회", "fetched_at": "2025-06-01",
+            "trades": [*trades, {**trades[2], "building_area_m2": 999},
+                       {"date": "2025-06-01", "amount": 99_000_000_000, "land_area_m2": None}]}
+
+
+def test_trade_comparison_deduplicates_and_prioritizes_local_same_use_examples(nearby_trades):
+    result = trade_comparison(nearby_trades, "hotel", "가상구 시험동 1-1",
+                              purchase_price=2_000_000_000, land_pyeong=100, exit_unit_price=50_000_000)
+    assert result["count"] == 5
+    assert result["period"] == ("2025-01", "2025-05")
+    assert [result[key] for key in ("median", "q1", "q3")] == pytest.approx([30_000_000, 20_000_000, 40_000_000])
+    assert [trade["date"] for trade in result["same_use"]] == ["2025-03-13", "2025-01-11", "2025-05-15"]
+    assert result["same_use"][0]["amount"] == 3_000_000_000
+    assert result["same_use"][0]["unit_price"] == pytest.approx(30_000_000)
+    assert (result["purchase_ratio"], result["exit_ratio"]) == pytest.approx((1.5, 0.6))
+
+
+def test_single_trade_has_identical_quartiles_and_no_ratios_without_prices(nearby_trades):
+    reference = {**nearby_trades, "trades": [nearby_trades["trades"][1]]}
+    result = trade_comparison(reference, "office", "시험동")
+    assert result["period"] == ("2025-02", "2025-02")
+    assert result["q1"] == result["median"] == result["q3"]
+    assert len(result["same_use"]) == 1
+    assert result["purchase_ratio"] is None and result["exit_ratio"] is None
+
+
+def test_trade_comparison_renders_below_purchase_with_value_provenance(nearby_trades):
+    data = json.loads(HOTEL.read_text())
+    data["site"]["address"] = "가상구 시험동 1-1"
+    data["site"]["parcels"][0]["area_m2"] = 330.58
+    data["acquisition"]["price"] = 2_000_000_000
+    data["exit"]["price"] = 5_000_000_000
+    data["references"] = {"trade_prices": nearby_trades}
+    report = render_html(load_property(data))
+    assert report.index("부동산 매입현황") < report.index("주변 실거래 시세(토지평당가)") < report.index("<h2>지도")
+    assert 'class="got" title="가상 실거래 조회 · 2025-06-01">건물 통째 거래 5건 · 2025-01~2025-05' in report
+    assert "3,000 / 2,000~4,000만 원/평" in report
+    assert "2025-03-13 · 30.0억 원 · 3,000만 원/평" in report
+    assert '매입가 토지평당가 대비 중앙값</th><td><span class="not-got">1.50배' in report
+    assert '매각 토지평당가 대비 중앙값</th><td><span class="not-got">0.60배' in report
+
+
+@pytest.mark.parametrize(("reference", "reason"), [
+    (None, "실거래 조회 자료 없음"),
+    ({"status": "error", "reason": "응답 시간 초과"}, "응답 시간 초과"),
+    ({"status": "ok", "trades": [{"land_area_m2": None}]}, "토지면적이 확인된 건물 통째 거래 없음"),
+])
+def test_trade_comparison_renders_one_unavailable_reason(reference, reason):
+    data = json.loads(HOTEL.read_text())
+    if reference is not None:
+        data["references"] = {"trade_prices": reference}
+    report = render_html(load_property(data))
+    section = report.split("주변 실거래 시세(토지평당가)</h2>", 1)[1].split("</section>", 1)[0]
+    assert section == f'<p><span class="not-got">미확보({reason})</span></p>'
