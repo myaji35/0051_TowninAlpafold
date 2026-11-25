@@ -3,6 +3,7 @@
 import re
 
 from .calc import M2_PER_PYEONG, calculate
+from .registry import restriction_label
 
 ADDRESS_LOT = re.compile(r"(?:동|읍|면|리|가)\s+((?:산\s*)?\d+(?:\s*-\s*\d+)?)(?:\s*번지)?(?=\s|,|$)")
 
@@ -28,8 +29,39 @@ def _same_hotel_metric(declared, computed):
     return round(declared / 10_000) == round(computed / 10_000)
 
 
+def _check_registry(prop, purchase, add):
+    registry = prop.registry_summary or {}
+    if registry.get("status") != "ok":
+        return
+    if registry.get("kind") == "land":
+        title = registry["title"]
+        lots = {_normalized_lot(parcel.lot): parcel.area_m2 for parcel in prop.site.parcels}
+        lot = _normalized_lot(title["lot"]) if title.get("lot") else None
+        declared, recorded = {}, {}
+        if lot and lot not in lots:
+            declared["지번"], recorded["지번"] = " / ".join(lots), lot
+        parcel_area = lots.get(lot) if len(lots) > 1 else next(iter(lots.values()))
+        recorded_area = title.get("area_m2")
+        if recorded_area is not None and parcel_area and not parcel_area * 0.99 <= recorded_area <= parcel_area * 1.01:
+            declared["면적"], recorded["면적"] = parcel_area, recorded_area
+        if recorded:
+            add("C12", "warn", "등기부 표제부의 지번 또는 토지 면적이 자료표와 다릅니다.", declared, recorded)
+    summary = registry.get("summary", {})
+    restrictions = summary.get("restrictions", [])
+    for severity, label, entries in (
+        ("error", "권리 제한", [record for record in restrictions if record["purpose"] != "신탁"]),
+        ("warn", "신탁 등기", [record for record in restrictions if record["purpose"] == "신탁"]),
+    ):
+        if entries:
+            add("C13", severity, f"말소되지 않은 {label}이 있습니다.", None, [restriction_label(record) for record in entries])
+    total = summary.get("live_mortgage_total", 0)
+    if purchase > 0 and total >= purchase:
+        add("C14", "warn", "말소되지 않은 근저당의 채권최고액 합계가 매입가 이상입니다.",
+            {"매입가": purchase}, {"채권최고액 합계": total})
+
+
 def check(prop, result=None):
-    """Return C1–C11 findings as structured Korean-language messages."""
+    """Return C1–C14 findings as structured Korean-language messages."""
     if result is None:
         result = calculate(prop)
     warnings = []
@@ -131,6 +163,7 @@ def check(prop, result=None):
     for mismatch in prop.references.get("source_mismatches", []):
         add("C11", "warn", source_mismatch_message(mismatch["field"]),
             mismatch["manual"], mismatch["public"])
+    _check_registry(prop, result["costs"]["purchase"], add)
     return warnings
 
 

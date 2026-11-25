@@ -8,9 +8,9 @@ ROW = re.compile(r"^\s*(\d+(?:-\d+)?)\s{2,}(\S.*)$")
 COLUMN = re.compile(r"\S+(?: \S+)*")
 HEADER = re.compile(r"(접\s*수).*?(등\s*기\s*원\s*인).*?(권\s*리\s*자)")
 DATE = re.compile(r"(\d{4})\s*(?:년\s*|[./-]\s*)(\d{1,2})\s*(?:월\s*|[./-]\s*)(\d{1,2})(?:\s*일)?")
-AMOUNT = re.compile(r"(채권\s*최고\s*액|청구\s*금액)\s*[:：]?\s*(?:금\s*)?([\d,]+)\s*원?")
+AMOUNT = re.compile(r"(채권\s*최고\s*액|청구\s*금액|거래\s*가액)\s*[:：]?\s*(?:금\s*)?([\d,]+)\s*원?")
 RIGHT_HOLDER = re.compile(
-    r"(?:소유자|공유자|채권자|근저당권자|저당권자|전세권자|임차권자|가압류권자|권리자|수탁자|신탁자)"
+    r"(소유자|공유자|채권자|근저당권자|저당권자|전세권자|임차권자|가압류권자|권리자|수탁자|신탁자)"
     r"\s*[:：]?\s+(?:지분\s+\d+분의\s*\d+\s+)?([^\n]+)"
 )
 CORPORATE = re.compile(
@@ -29,11 +29,23 @@ SENSITIVE = (
      "###-####-####"),
 )
 PURPOSES = (
-    "소유권보존", "소유권이전", "소유권경정", "근저당권설정", "근저당권변경", "근저당권말소",
+    "가등기", "소유권보존", "소유권이전", "소유권경정", "근저당권설정", "근저당권변경", "근저당권말소",
     "저당권설정", "저당권말소", "가압류", "압류", "가처분", "전세권설정", "임차권설정",
     "신탁", "경매개시결정", "말소",
 )
 CAUSES = ("상속", "매매", "증여", "설정계약", "변경계약", "해지", "변제", "신탁", "판결", "가압류결정", "압류")
+OWNERSHIP = {"소유권보존", "소유권이전", "소유권경정"}
+RESTRICTIONS = {"가압류", "압류", "가처분", "경매개시결정", "가등기", "신탁"}
+CADASTRAL_ADDRESS = re.compile(
+    r"(?<!\S)((?:(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)\s+)?"
+    r"(?:[가-힣\d]+(?:시|도|구|군)\s+)*[가-힣\d]+(?:동|읍|면|리|가)"
+    r"(?:\s+\d+가)?\s+((?:산\s*)?\d{1,4}(?:\s*-\s*\d{1,4})?))(?![\d.-])"
+)
+AREA = r"([\d,]+(?:\.\d+)?)\s*(?:㎡|[mM][²2]|제곱미터)"
+LAND_CATEGORY = (
+    r"전|답|과수원|목장용지|임야|광천지|염전|대|공장용지|학교용지|주차장|주유소용지|창고용지|"
+    r"도로|철도용지|제방|하천|구거|유지|양어장|수도용지|공원|체육용지|유원지|종교용지|사적지|묘지|잡종지"
+)
 
 
 def _redact(text):
@@ -100,7 +112,12 @@ def _parse_row(rank, lines, section, header):
     holders, amounts = [], {}
     for line in map(_redact, lines):
         for match in RIGHT_HOLDER.finditer(line):
-            if (holder := _holder(match[1])) and holder not in holders:
+            role, name = match.groups()
+            if purpose in OWNERSHIP and role not in ("소유자", "공유자"):
+                continue
+            if purpose == "근저당권설정" and role not in ("근저당권자", "채권자", "권리자"):
+                continue
+            if (holder := _holder(name)) and holder not in holders:
                 holders.append(holder)
         for label, value in AMOUNT.findall(line):
             amounts[re.sub(r"\s+", "", label)] = int(value.replace(",", ""))
@@ -110,13 +127,83 @@ def _parse_row(rank, lines, section, header):
     if receipt and cause_date:
         year, month, day = map(int, receipt.groups())
         result["receipt_date"] = f"{year:04}-{month:02}-{day:02}"
+        if purpose in OWNERSHIP:
+            year, month, day = map(int, cause_date.groups())
+            result["cause_date"] = f"{year:04}-{month:02}-{day:02}"
     elif receipt or cause_date:
         result["receipt_date"] = "불명"
     if target_rank:
         result["target_rank"] = target_rank
     if section == "eul":
         result.update(max_claim=amounts.get("채권최고액"), claim_amount=amounts.get("청구금액"))
+    elif "청구금액" in amounts:
+        result["claim_amount"] = amounts["청구금액"]
+    if section == "gap" and purpose == "소유권이전" and cause == "매매" and "거래가액" in amounts:
+        result["trade_price"] = amounts["거래가액"]
     return result
+
+
+def _parse_title(lines, kind):
+    if not kind:
+        return {}
+    blocks = [[]]
+    for line in lines:
+        if ROW.match(line):
+            blocks.append([])
+        blocks[-1].append(line)
+    parsed = {}
+    for block in blocks:
+        text = "\n".join(block)
+        location = CADASTRAL_ADDRESS.search(text)
+        if location:
+            parsed.update(address=" ".join(location[1].split()), lot=re.sub(r"\s+", "", location[2]))
+        if kind == "land":
+            match = re.search(rf"(?<![가-힣])({LAND_CATEGORY})\s+(?:면적\s*[:：]?\s*)?{AREA}", text)
+            if match:
+                parsed.update(land_category=match[1], area_m2=float(match[2].replace(",", "")))
+            else:
+                category = re.search(rf"지\s*목\s*[:：]?\s*({LAND_CATEGORY})(?![가-힣])", text)
+                area = re.search(AREA, text)
+                if category:
+                    parsed["land_category"] = category[1]
+                if area:
+                    parsed["area_m2"] = float(area[1].replace(",", ""))
+        else:
+            total = re.search(rf"연\s*면\s*적\s*[:：]?\s*{AREA}", text)
+            floors = re.findall(rf"(?:(?:지하|지상|옥탑)\s*(?:\d+\s*)?|\d+\s*)층\s*[:：]?\s*{AREA}", text)
+            if total:
+                parsed["total_area_m2"] = float(total[1].replace(",", ""))
+            elif floors:
+                parsed["total_area_m2"] = sum(float(area.replace(",", "")) for area in floors)
+    return parsed
+
+
+def _live_rows(rows):
+    cancelled = {row["target_rank"] for row in rows if "말소" in row["purpose"] and "target_rank" in row}
+    return [row for row in rows if row["rank"] not in cancelled and "말소" not in row["purpose"]]
+
+
+def _summarize(gap, eul):
+    owners = [row for row in gap if row["purpose"] in OWNERSHIP]
+    current = owners[-1] if owners else {}
+    sales = [row for row in gap if row["purpose"] == "소유권이전" and row["cause"] == "매매"]
+    mortgages = [{"rank": row["rank"], "max_claim": row["max_claim"], "holders": row["holders"]}
+                 for row in eul if row["purpose"] == "근저당권설정"]
+    restrictions = [{"section": section, "rank": row["rank"], "purpose": row["purpose"]}
+                    for section, rows in (("gap", gap), ("eul", eul))
+                    for row in rows if row["purpose"] in RESTRICTIONS]
+    return {
+        "current_owner": current.get("holders", []), "acquired_date": current.get("cause_date"),
+        "acquired_cause": current.get("cause"),
+        "last_trade_price": sales[-1].get("trade_price") if sales else None,
+        "live_mortgages": mortgages, "live_mortgage_total": sum(row["max_claim"] or 0 for row in mortgages),
+        "restrictions": restrictions,
+    }
+
+
+def restriction_label(record):
+    section = "갑구" if record["section"] == "gap" else "을구"
+    return f'{record["purpose"]}({section} {record["rank"]}순위)'
 
 
 def parse_registry_text(text):
@@ -124,16 +211,25 @@ def parse_registry_text(text):
     result = {"gap": [], "eul": []}
     section = rank = header = None
     lines = []
+    title_lines = []
+    sections_read = []
     for line in text.splitlines():
         heading = SECTION.match(line)
         if heading:
-            new_section = {"갑": "gap", "을": "eul"}.get(heading[1][0])
+            new_section = {"갑": "gap", "을": "eul", "표": "title"}.get(heading[1][0])
+            if new_section and new_section not in sections_read:
+                sections_read.append(new_section)
             if new_section != section:
                 if rank:
                     result[section].append(_parse_row(rank, lines, section, header))
                 section, rank, header, lines = new_section, None, None, []
+            if section == "title":
+                title_lines.append(line)
             continue
         if section is None:
+            continue
+        if section == "title":
+            title_lines.append(line)
             continue
         columns = HEADER.search(line) if line.lstrip().startswith("순위") else None
         if columns:
@@ -148,16 +244,25 @@ def parse_registry_text(text):
             lines.append(line)
     if rank:
         result[section].append(_parse_row(rank, lines, section, header))
+    title_text = re.sub(r"\s+", "", " ".join(title_lines))
+    kind = "land" if "토지의표시" in title_text else "building" if "건물의표시" in title_text else None
+    result.update(kind=kind, title=_parse_title(title_lines, kind), sections_read=sections_read,
+                  summary=_summarize(_live_rows(result["gap"]), _live_rows(result["eul"])))
     return result
 
 
 def parse_registry(path):
     try:
-        result = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", str(path.resolve()), "-"],
-                                capture_output=True, text=True, encoding="utf-8", check=True, timeout=30)
+        if path.suffix.lower() == ".txt":
+            text = path.read_text(encoding="utf-8-sig")
+            source = "등기부(첨부 TXT)"
+        else:
+            result = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", str(path.resolve()), "-"],
+                                    capture_output=True, text=True, encoding="utf-8", check=True, timeout=30)
+            text, source = result.stdout, "등기부(첨부 PDF)"
     except (OSError, subprocess.SubprocessError, UnicodeError):
         return {"gap": [], "eul": [], "status": "error", "reason": "등기부 텍스트 추출 실패"}
-    parsed = parse_registry_text(result.stdout)
-    if not any(parsed.values()):
+    parsed = parse_registry_text(text)
+    if not any(parsed[key] for key in ("gap", "eul", "title")):
         return {**parsed, "status": "error", "reason": "등기부 항목 미확보"}
-    return {**parsed, "status": "ok", "reason": None}
+    return {**parsed, "status": "ok", "reason": None, "source": source}

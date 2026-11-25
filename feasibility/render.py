@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 from .calc import M2_PER_PYEONG, _revenue_rows, calculate, trade_comparison
 from .checks import _normalized_lot, address_lot, check, source_mismatch_message
+from .registry import restriction_label
 
 ASSETS = {"hotel": "숙박", "office": "오피스", "retail": "상가", "residential": "주거", "other": "기타"}
 SCHEMES = {"develop": "신축개발", "remodel": "리모델링", "hold": "매입보유"}
@@ -41,6 +42,7 @@ th { background:var(--tint); }
 .media-stack .purchase { flex:0 0 auto; }
 .trade-market { border:0; }
 .trade-market h2 { background:var(--tint); color:#132c32; }
+.registry-help { color:#9aa6a9; font-size:8px; }
 .media { position:relative; min-height:106px; flex:1; display:grid; place-items:center;
   background:#eef6f7; overflow:hidden; }
 .media img, #map { position:absolute; inset:0; width:100%; height:100%; }
@@ -154,25 +156,51 @@ def _address_source(site):
     return source if _is_got(source) else ADDRESS_SOURCE
 
 
-def _registry_rows(summary):
-    if not summary:
-        return [("갑구 (소유권)", "등기부 미첨부", "수기"), ("을구 (소유권 외 권리)", "등기부 미첨부", "수기")]
+def _registry_source(registry):
+    return {"kind": "등기부", "source": registry.get("source") or "등기부(첨부 PDF)", "status": registry.get("status")}
+
+
+def _registry_report(registry, purchase):
+    if not registry:
+        body = (f"<p>{_cell('등기부 미첨부')}</p>"
+                '<p class="registry-help">첨부 시: 소유자·취득일·직전 거래가액·근저당 합계·권리 제한</p>')
+        return _section("등기부 권리 요약", body)
+    if registry.get("status") != "ok":
+        reason = registry.get("reason") or "등기부 항목 미확보"
+        return _section("등기부 권리 요약", f'<p>{_cell(None, {"reason": reason})}</p>')
+
+    source = _registry_source(registry)
+    summary = registry["summary"]
+    sections = registry.get("sections_read", ())
+    title = registry.get("title", {})
     rows = []
-    for section, label in (("gap", "갑구 (소유권)"), ("eul", "을구 (소유권 외 권리)")):
-        for record in summary[section]:
-            parts = [f'{record["rank"]}순위 {record["purpose"]}', record["receipt_date"], record["cause"],
-                     ", ".join(record["holders"])]
-            if record.get("target_rank"):
-                parts.insert(1, f'대상 {record["target_rank"]}순위')
-            for key, name in (("max_claim", "채권최고액"), ("claim_amount", "청구금액")):
-                if record.get(key) is not None:
-                    parts.append(f"{name} {_money(record[key])}")
-            source = {"kind": "등기부", "source": "등기부", "status": summary.get("status")}
-            rows.append((label, " · ".join(filter(None, parts)), source))
-        if not summary[section]:
-            reason = summary.get("reason")
-            rows.append((label, f"미확보({reason})" if reason else "추출 항목 없음", "등기부"))
-    return rows
+    if title:
+        area = title.get("area_m2", title.get("total_area_m2"))
+        title_items = (title.get("address") or title.get("lot"), title.get("land_category"),
+                       _num(area, "㎡", 1) if area is not None else None)
+        rows.append(("등기부 표제부", " · ".join(filter(None, title_items)), source))
+    owner = " / ".join(summary["current_owner"])
+    ownership = " · ".join(filter(None, (owner, summary["acquired_date"], summary["acquired_cause"])))
+    rows.append(("현 소유자 · 취득일 · 취득원인", ownership or "미확보(소유권 정보 없음)", source))
+
+    last_price = summary["last_trade_price"]
+    rows.append(("직전 매매 거래가액(등기부)", _money(last_price, missing="미확보(기재된 거래가액 없음)"), source))
+    if last_price and purchase is not None:
+        rows.append(("매입가", f'매입가 = 직전 거래가액의 {_num(purchase / last_price, "배", 2)}', FINANCIAL_CALC))
+    mortgages = summary["live_mortgages"]
+    total = summary["live_mortgage_total"]
+    complete_total = all(item["max_claim"] is not None for item in mortgages)
+    mortgage_text = f'{len(mortgages)}건 · 채권최고액 합계 {_money(total)}'
+    if not complete_total:
+        mortgage_text += " (확인된 금액)"
+    rows.append(("살아있는 근저당", mortgage_text if "eul" in sections else "미확보(을구 없음)", source))
+    if purchase and "eul" in sections and complete_total:
+        rows.append(("근저당 비율", f'매입가 대비 {_num(total / purchase * 100, "%", 1)}', FINANCIAL_CALC))
+    restrictions = " · ".join(map(restriction_label, summary["restrictions"]))
+    if not restrictions:
+        restrictions = "없음" if {"gap", "eul"}.issubset(sections) else "미확보(갑구·을구 확인 필요)"
+    rows.append(("권리 제한", restrictions, source))
+    return _section("등기부 권리 요약", _rows(rows))
 
 
 def _rows(items):
@@ -235,7 +263,6 @@ def _site(prop, result):
     ))
     facts = [
         ("토지 면적 합계", _area(areas, "land"), _calculated(*(_parcel_source(p, "area_m2") for p in site.parcels))),
-        *_registry_rows(prop.registry_summary),
         ("건축물개요 · 매매가", _money(price), "수기"),
         ("매매 평당가", _purchase_prices(price, areas), FINANCIAL_CALC),
         ("용도지역", site.zoning, site.source.get("zoning")),
@@ -250,7 +277,8 @@ def _site(prop, result):
         facts.append(("지구", site.districts, site.source.get("districts")))
     if site.pnu:
         facts.append(("필지고유번호 (PNU)", site.pnu, site.source.get("pnu")))
-    return _section("토지/건물 현황", parcels + _rows(facts) + _building(prop, areas) + _official_prices(site))
+    registry = _registry_report(prop.registry_summary, price)
+    return _section("토지/건물 현황", parcels + _rows(facts) + registry + _building(prop, areas) + _official_prices(site))
 
 
 def _official_prices(site):
@@ -624,11 +652,11 @@ def _warning_scalar(code, value, key=""):
         return "미반영" if value is None else str(value)
     if code in ("C4", "C8", "C10"):
         return _num(value, "%", 1)
-    if code in ("C5", "C7"):
+    if code in ("C5", "C7", "C14"):
         return _money(value)
     if code == "C6":
         return _money(value, unit="억 원/평")
-    if code == "C2":
+    if code in ("C2", "C12"):
         return _num(value, "㎡", 1)
     if code == "C3":
         return _num(value, "원")
@@ -648,6 +676,14 @@ def _declared_warning_source(prop, warning):
     fields = prop.declared.source
     if code == "C1":
         return _address_source(prop.site)
+    if code == "C12":
+        lot = (prop.registry_summary or {}).get("title", {}).get("lot")
+        parcels = prop.site.parcels
+        selected = [parcel for parcel in parcels if _normalized_lot(parcel.lot) == lot] or parcels
+        return _common_source(*(
+            _lot_source(prop.site.address, parcel) if label == "지번" else _parcel_source(parcel, "area_m2")
+            for parcel in selected for label in declared
+        ))
     if code in DECLARED_WARNING_FIELDS:
         mapping = DECLARED_WARNING_FIELDS[code]
         return _common_source(*(_field_source(fields, mapping.get(label)) for label in declared))
@@ -665,6 +701,8 @@ def _declared_warning_source(prop, warning):
 
 def _warning_source(prop, warning):
     code = warning["code"]
+    if code in ("C12", "C13", "C14"):
+        return _registry_source(prop.registry_summary or {})
     if code == "C11":
         mismatch = next((item for item in prop.references.get("source_mismatches", [])
                          if warning["message"] == source_mismatch_message(item["field"])), {})
@@ -744,7 +782,7 @@ def render_html(prop, result=None, warnings=None):
         severity = warning["severity"]
         label = "오류" if severity == "error" else "주의"
         code = warning["code"]
-        compared_label = "조회" if code == "C11" else "계산"
+        compared_label = "등기부" if code in ("C12", "C13", "C14") else "조회" if code == "C11" else "계산"
         declared = _warning_cell(prop, warning, "declared", _declared_warning_source)
         computed = _warning_cell(prop, warning, "computed", _warning_source)
         alerts += (f'<div class="alert {severity}"><strong>{label} {_plain(code)}</strong> '
@@ -782,8 +820,7 @@ def render_incomplete(data, input_dir, summary, missing):
     media, scripts = _media(prop)
     references = data["references"]
     parcels = site_data["parcels"] or [references["land_parcel"]]
-    facts = [("주소", site.address, _address_source(site)), *_registry_rows(summary),
-             *_existing_building_rows(references)]
+    facts = [("주소", site.address, _address_source(site)), *_existing_building_rows(references)]
     for parcel in parcels:
         sources = parcel.get("source", {})
         for key, label, unit in (("lot", "필지", ""), ("area_m2", "토지 면적", "㎡"),
@@ -812,7 +849,9 @@ def render_incomplete(data, input_dir, summary, missing):
          (row["use"], _field_source(row.get("source"), "use")))
         for row in building["floors"] for area_source in (_field_source(row.get("source"), "area_m2"),)
     )) if building["floors"] else ""
-    main = ('<main><h1>프로젝트 타당성분석 자료표</h1>' + _grid(_section("토지/건물 현황", _rows(facts) + floors), media)
+    registry = _registry_report(summary, prop.acquisition.price)
+    main = ('<main><h1>프로젝트 타당성분석 자료표</h1>' +
+            _grid(_section("토지/건물 현황", _rows(facts) + registry + floors), media)
             + _section("사업비·운영손익 미산출", f'<p>미입력 항목 · {_plain(", ".join(missing))}</p>') + "</main>")
     checks = _section("검산 경고", "<p>필수값 입력 후 검산 가능</p>" + _lookup_notes(references), "checks")
     return _document(data["meta"]["project_name"], main, checks, scripts)
