@@ -12,7 +12,7 @@ ADDRESS = "서울특별시 강남구 역삼동 678-8"
 
 
 @pytest.fixture
-def app(tmp_path, monkeypatch):
+def app(tmp_path, monkeypatch, request):
     root = tmp_path / "feasibility"
     presets = tmp_path / "presets"
     presets.mkdir()
@@ -29,7 +29,7 @@ def app(tmp_path, monkeypatch):
         return out
 
     monkeypatch.setattr(web, "generate", generate)
-    with web.create_server(0, data_root=root, presets_dir=presets) as server:
+    with web.create_server(0, data_root=root, presets_dir=presets, **getattr(request, "param", {})) as server:
         thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
         thread.start()
         try:
@@ -227,3 +227,24 @@ def test_upload_root_is_private_for_new_and_existing_directory(app, preexisting)
         upload_root.chmod(0o755)
     assert _request(server, "POST", _generate_path(), b"%PDF-1.7")[0] == 200
     assert upload_root.stat().st_mode & 0o777 == 0o700
+
+
+PUBLIC_ORIGIN = "https://towninalpafold.158.247.235.31.nip.io"
+
+
+@pytest.mark.parametrize("app", [{"base_path": "/feasibility/", "public_origin": PUBLIC_ORIGIN}], indirect=True)
+def test_proxy_prefix_for_page_generation_and_recent_paths(app):
+    server, _, calls = app
+    assert server.server_address[0] == "127.0.0.1" and server.base_path == "/feasibility"
+    status, page = _request(server, "GET", "/")
+    assert status == 200 and 'action="/feasibility/generate"' in page
+    assert 'fetch("/feasibility/generate?"' in page
+    assert _request(server, "POST", _generate_path(), headers={"Origin": "https://elsewhere.invalid"})[0] == 403
+    assert not calls
+    status, body = _request(server, "POST", _generate_path(),
+                            headers={"Origin": PUBLIC_ORIGIN, "Sec-Fetch-Site": "same-origin"})
+    assert status == 200 and len(calls) == 1
+    urls = json.loads(body)
+    assert all(path.startswith("/feasibility/out/") for path in urls.values())
+    assert _request(server, "GET", urls["html"].removeprefix("/feasibility"))[0] == 200
+    assert f'href="{urls["html"]}"' in _request(server, "GET", "/")[1]

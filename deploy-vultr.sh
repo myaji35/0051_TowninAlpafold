@@ -10,6 +10,10 @@
 #   ./deploy-vultr.sh setup-api — venv + systemd 서비스 + nginx 프록시 (1회)
 #   ./deploy-vultr.sh deploy-api— backend/ rsync + 의존성 + 서비스 재시작
 #   ./deploy-vultr.sh verify-api— /api/health 응답 확인
+# 사용 (타당성분석):
+#   ./deploy-vultr.sh setup-feasibility  — Chromium + systemd + nginx 프록시 (1회)
+#   ./deploy-vultr.sh deploy-feasibility — feasibility/ rsync + 서비스 재시작
+#   ./deploy-vultr.sh verify-feasibility — /feasibility/ HTTP 코드 확인 (401이면 인증 필요)
 # 참조: docs/deploy/vultr-nipio-plan.md
 set -euo pipefail
 
@@ -31,7 +35,11 @@ stage() {
   for j in simula_data_real.json simula_data.json forecasts.json causal.json tree_model.json; do
     [ -f "$j" ] && cp "$j" _site/ || true
   done
-  for d in components css utils viz docs screenshots data_raw reports projects; do [ -d "$d" ] && cp -r "$d" "_site/$d" || true; done
+  for d in components css utils viz docs screenshots reports projects; do [ -d "$d" ] && cp -r "$d" "_site/$d" || true; done
+  if [ -d data_raw ]; then
+    mkdir -p _site/data_raw
+    rsync -a --exclude='/feasibility' data_raw/ _site/data_raw/
+  fi
   # 사이드바/브랜드가 fetch하는 메타 (categories.json 등) — data_raw에 포함됨
   # brand-dna.json (디자인 토큰만, 민감정보 없음) — 사이드바가 fetch
   if [ -f .claude/brand-dna.json ]; then mkdir -p _site/.claude && cp .claude/brand-dna.json _site/.claude/; fi
@@ -99,5 +107,33 @@ case "$CMD" in
     done
     ;;
 
-  *) echo "사용법: $0 {stage|deploy|setup|verify|setup-api|deploy-api|verify-api}" >&2; exit 1 ;;
+  setup-feasibility)
+    $SSH "test -s /etc/nginx/.htpasswd-feasibility || { echo '먼저 htpasswd 를 만드세요' >&2; exit 1; }" || exit 1
+    playwright_version=$(node -p 'require("./node_modules/playwright/package.json").version')
+    [[ "$playwright_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Playwright 버전을 확인하세요." >&2; exit 1; }
+    $SSH "apt-get update && apt-get install -y fonts-noto-cjk poppler-utils && install -d -o www-data -g www-data -m 0700 $APIROOT/feasibility-data $APIROOT/data_raw/feasibility $APIROOT/data_raw/feasibility/cache"
+    rsync -az -e "ssh -i $KEY -o StrictHostKeyChecking=no" --exclude '__pycache__/' feasibility/ "root@$IP:$APIROOT/feasibility/"
+    $SSH "cd $APIROOT && npm install --no-save --no-package-lock playwright@$playwright_version && PLAYWRIGHT_BROWSERS_PATH=$APIROOT/ms-playwright npx playwright install --with-deps chromium"
+    $SSH "chmod -R a+rX $APIROOT/node_modules $APIROOT/ms-playwright $APIROOT/feasibility"
+    scp -i "$KEY" -o StrictHostKeyChecking=no deploy/feasibility-web.service "root@$IP:/etc/systemd/system/feasibility-web.service"
+    $SSH "systemctl daemon-reload && systemctl enable --now feasibility-web"
+    scp -i "$KEY" -o StrictHostKeyChecking=no deploy/nginx-towninalpafold.conf "root@$IP:/etc/nginx/sites-available/towninalpafold"
+    $SSH "nginx -t && systemctl reload nginx"
+    ;;
+
+  deploy-feasibility)
+    rsync -az -e "ssh -i $KEY -o StrictHostKeyChecking=no" --exclude '__pycache__/' feasibility/ "root@$IP:$APIROOT/feasibility/"
+    $SSH "chmod -R a+rX $APIROOT/feasibility && systemctl restart feasibility-web"
+    ;;
+
+  verify-feasibility)
+    code=$(curl -sS -o /dev/null -w "%{http_code}" "https://$DOMAIN/feasibility/")
+    if [[ "$code" != 401 ]]; then
+      echo "$code /feasibility/ (예상 HTTP 코드 401)" >&2
+      exit 1
+    fi
+    echo "$code /feasibility/ — 정상: 인증 필요"
+    ;;
+
+  *) echo "사용법: $0 {stage|deploy|setup|verify|setup-api|deploy-api|verify-api|setup-feasibility|deploy-feasibility|verify-feasibility}" >&2; exit 1 ;;
 esac

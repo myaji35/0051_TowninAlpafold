@@ -1,0 +1,17 @@
+[Unit]
+Description=Townin Feasibility Web
+After=network.target
+
+[Service]
+User=www-data
+WorkingDirectory=/opt/towninalpafold
+EnvironmentFile=-/opt/towninalpafold/.env.feasibility
+Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/towninalpafold/ms-playwright
+Environment=NODE_PATH=/opt/towninalpafold/node_modules
+ExecStart=/usr/bin/python3 -m feasibility.web --port 8765 --base-path /feasibility --public-origin https://towninalpafold.158.247.235.31.nip.io --data-root /opt/towninalpafold/feasibility-data
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

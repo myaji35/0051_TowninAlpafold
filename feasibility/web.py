@@ -248,18 +248,25 @@ def _recent(root):
     return recent
 
 
-def _page(presets, recent):
+def _page(presets, recent, base_path=""):
     options = "".join(f'<option value="{html.escape(name)}">{html.escape(Path(name).stem)}</option>' for name in presets)
-    links = "".join(f'<li><a href="/out/{quote(slug)}/{filename}" target="_blank" rel="noopener">'
+    links = "".join(f'<li><a href="{base_path}/out/{quote(slug)}/{filename}" target="_blank" rel="noopener">'
                     f'{html.escape(title)}</a></li>' for slug, title, filename in recent)
-    return PAGE.replace("<!--RECENT_HIDDEN-->", "hidden" if recent else "").replace(
+    page = PAGE.replace('action="/generate"', f'action="{base_path}/generate"').replace(
+        'fetch("/generate?', f'fetch("{base_path}/generate?')
+    return page.replace("<!--RECENT_HIDDEN-->", "hidden" if recent else "").replace(
         "<!--RECENT-->", links).replace("<!--PRESETS-->", options)
 
 
 class ReviewServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, port, *, data_root=DATA_ROOT, presets_dir=PRESETS_DIR):
+    def __init__(self, port, *, data_root=DATA_ROOT, presets_dir=PRESETS_DIR, base_path="", public_origin=None):
+        base_path = base_path.strip("/")
+        if base_path and not re.fullmatch(r"[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*", base_path):
+            raise ValueError("--base-path에 사용할 수 없는 경로입니다.")
+        self.base_path = f"/{base_path}" if base_path else ""
+        self.public_origin = public_origin.rstrip("/") if public_origin else None
         data_root = Path(data_root).resolve()
         self.output_root = (data_root / "out").resolve()
         self.upload_root = (data_root / "uploads").resolve()
@@ -308,7 +315,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
         except (UnicodeError, ValueError):
             return self._json(404, {"error": "파일을 찾을 수 없습니다."})
         if path == "/":
-            page = _page(_presets(self.server.presets_dir), _recent(self.server.output_root))
+            page = _page(_presets(self.server.presets_dir), _recent(self.server.output_root), self.server.base_path)
             return self._bytes(200, FILE_TYPES["html"], page.encode("utf-8"))
         segments = path.split("/")
         if len(segments) == 4 and segments[:2] == ["", "out"]:
@@ -328,7 +335,8 @@ class ReviewHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         origin = self.headers.get("Origin")
-        if (not self._local_host() or origin and origin != f'http://{self.headers["Host"]}'
+        allowed_origins = (f'http://{self.headers.get("Host", "")}', self.server.public_origin)
+        if (not self._local_host() or origin and origin not in allowed_origins
                 or self.headers.get("Sec-Fetch-Site") not in (None, "none", "same-origin")):
             return self._json(403, {"error": "로컬 입력 화면에서 요청해 주세요."})
         try:
@@ -384,23 +392,33 @@ class ReviewHandler(BaseHTTPRequestHandler):
             if created_upload:
                 shutil.rmtree(registry.parent, ignore_errors=True)
             return self._json(500, {"error": "검토 양식을 생성하지 못했습니다. 입력과 서버 상태를 확인해 주세요."})
-        prefix = f"/out/{quote(slug)}"
+        prefix = f"{self.server.base_path}/out/{quote(slug)}"
         self._json(200, {"html": f"{prefix}/form.html", "pdf": f"{prefix}/form.pdf",
                          "review_html": f"{prefix}/review.html", "review_pdf": f"{prefix}/review.pdf"})
 
 
-def create_server(port=8765, *, data_root=DATA_ROOT, presets_dir=PRESETS_DIR):
-    return ReviewServer(port, data_root=data_root, presets_dir=presets_dir)
+def create_server(port=8765, *, data_root=DATA_ROOT, presets_dir=PRESETS_DIR, base_path="", public_origin=None):
+    return ReviewServer(port, data_root=data_root, presets_dir=presets_dir,
+                        base_path=base_path, public_origin=public_origin)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="로컬 타당성 검토 입력 화면")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--base-path", default="", help="리버스 프록시가 사용하는 공개 경로 접두어")
+    parser.add_argument("--public-origin", help="리버스 프록시의 공개 출처")
+    parser.add_argument("--data-root", type=Path, default=DATA_ROOT, help="산출물·업로드 저장 경로")
     args = parser.parse_args(argv)
     if not 0 <= args.port <= 65535:
         parser.error("--port는 0~65535 사이여야 합니다.")
-    with create_server(args.port) as server:
-        print(f"http://127.0.0.1:{server.server_port}", flush=True)
+    try:
+        server = create_server(args.port, base_path=args.base_path, public_origin=args.public_origin,
+                               data_root=args.data_root)
+    except ValueError as error:
+        parser.error(str(error))
+    with server:
+        url = server.public_origin or f"http://127.0.0.1:{server.server_port}"
+        print(f"{url}{server.base_path}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
