@@ -138,6 +138,21 @@
       "add_label": "+ 새 자산 유형",
       "subgroups": [
         {
+          "id": "feasibility",
+          "ko": "타당성 분석",
+          "icon": "book-open",
+          "status": "active",
+          "items": [
+            {
+              "id": "feasibility-form",
+              "ko": "자료표 작성",
+              "icon": "book-open",
+              "href": "/feasibility/",
+              "external": true
+            }
+          ]
+        },
+        {
           "id": "npl",
           "ko": "NPL",
           "icon": "trending-up",

@@ -702,26 +702,36 @@ function makeMap(containerId) {
     style: {
       version: 8,
       sources: {
-        // dark_nolabels: 라벨 없는 다크 베이스 (영문 구운 라벨 제거 → 한글 라벨 별도 추가)
-        'carto-dark': {
-          type:'raster',
-          tiles:[
-            'https://a.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}@2x.png',
-            'https://b.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}@2x.png',
-            'https://c.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}@2x.png',
-            'https://d.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}@2x.png',
-          ],
-          tileSize: 256,
-          attribution: '© OSM © CARTO',
+        ofm: {
+          type: 'vector',
+          url: 'https://tiles.openfreemap.org/planet',
+          attribution: '© OpenFreeMap © OpenMapTiles © OSM',
         },
         // 한국 주요 시군구 한글 라벨 (영문 라벨 대체)
         'kr-labels': { type:'geojson', data: window.KR_CITY_LABELS || {type:'FeatureCollection',features:[]} },
       },
       layers: [
         { id:'bg', type:'background', paint:{'background-color':'#07101F'} },
-        // 시인성 향상: opacity 1.0 + brightness/contrast 상향
-        { id:'carto-dark', type:'raster', source:'carto-dark',
-          paint:{'raster-opacity':1.0,'raster-brightness-min':0.08,'raster-brightness-max':1.0,'raster-contrast':0.15} },
+        { id:'landcover', type:'fill', source:'ofm', 'source-layer':'landcover',
+          paint:{'fill-color':'#0D1A24'} },
+        { id:'park', type:'fill', source:'ofm', 'source-layer':'park',
+          paint:{'fill-color':'#0D1A24'} },
+        { id:'water', type:'fill', source:'ofm', 'source-layer':'water',
+          paint:{'fill-color':'#0B1B2E'} },
+        { id:'building', type:'fill', source:'ofm', 'source-layer':'building', minzoom:13,
+          paint:{'fill-color':'#111D2C', 'fill-opacity':0.6} },
+        { id:'roads-local', type:'line', source:'ofm', 'source-layer':'transportation', minzoom:11,
+          filter:['!', ['in', ['get','class'], ['literal',['motorway','trunk','primary','secondary']]]],
+          paint:{'line-color':'#18263A', 'line-width':['interpolate',['linear'],['zoom'],11,0.4,18,3]} },
+        { id:'roads-primary', type:'line', source:'ofm', 'source-layer':'transportation',
+          filter:['in', ['get','class'], ['literal',['primary','secondary']]],
+          paint:{'line-color':'#1F2E42', 'line-width':['interpolate',['linear'],['zoom'],8,0.4,18,5]} },
+        { id:'roads-highway', type:'line', source:'ofm', 'source-layer':'transportation',
+          filter:['in', ['get','class'], ['literal',['motorway','trunk']]],
+          paint:{'line-color':'#2A3B52', 'line-width':['interpolate',['linear'],['zoom'],5,0.4,18,8]} },
+        { id:'boundary', type:'line', source:'ofm', 'source-layer':'boundary',
+          filter:['<=', ['get','admin_level'], 4],
+          paint:{'line-color':'#33475F', 'line-width':1, 'line-dasharray':[3,2]} },
         // 한글 시군구 라벨
         { id:'kr-labels', type:'symbol', source:'kr-labels',
           layout:{ 'text-field':['get','name'], 'text-size':['interpolate',['linear'],['zoom'],8,10,11,13],

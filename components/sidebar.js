@@ -75,15 +75,21 @@
 
   /* ---------- RENDER ---------- */
   function renderItem(it, indent = 0) {
-    const active = STATE.activeMode === it.mode;
+    const active = !it.href && STATE.activeMode === it.mode;
     const cls = ['sb-item'];
     if (active) cls.push('is-active');
     if (indent > 0) cls.push('is-indent');
     const accent = it.accent ? ' is-accent' : '';
-    return `<button class="${cls.join(' ')}${accent}" data-mode="${it.mode}" data-action="activate">
+    const classes = cls.join(' ') + accent;
+    const content = `
       ${svgIcon(it.icon || 'target', 14)}
       <span class="sb-label">${it.ko}</span>
-    </button>`;
+    `;
+    if (it.href) {
+      const href = it.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+      return `<a class="${classes}" href="${href}" target="_blank" rel="noopener">${content}</a>`;
+    }
+    return `<button class="${classes}" data-mode="${it.mode}" data-action="activate">${content}</button>`;
   }
 
   function renderSubgroup(sg) {
