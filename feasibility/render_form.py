@@ -15,7 +15,7 @@ from .render import (
 from .zoning_rules import NATIONAL_CAPS
 
 WIDTHS = (118, 144, 148, 188, 162, 100, 118, 135, 137)
-FORM_MAP_ZOOM = 15
+FORM_MAP_ZOOM = 14
 CSS = """
 @page{size:A4 portrait;margin:6mm}
 *{box-sizing:border-box}body{margin:0 auto;max-width:198mm;color:#102a30;font:8.3pt/1.1 "Apple SD Gothic Neo",sans-serif}
