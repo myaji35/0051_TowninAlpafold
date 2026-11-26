@@ -13,7 +13,7 @@
 # 사용 (타당성분석):
 #   ./deploy-vultr.sh setup-feasibility  — Chromium + systemd + nginx 프록시 (1회)
 #   ./deploy-vultr.sh deploy-feasibility — feasibility/ rsync + 서비스 재시작
-#   ./deploy-vultr.sh verify-feasibility — /feasibility/ HTTP 코드 확인 (401이면 인증 필요)
+#   ./deploy-vultr.sh verify-feasibility — /feasibility/ HTTP 코드 확인 (200이면 정상)
 # 참조: docs/deploy/vultr-nipio-plan.md
 set -euo pipefail
 
@@ -108,7 +108,6 @@ case "$CMD" in
     ;;
 
   setup-feasibility)
-    $SSH "test -s /etc/nginx/.htpasswd-feasibility || { echo '먼저 htpasswd 를 만드세요' >&2; exit 1; }" || exit 1
     playwright_version=$(node -p 'require("./node_modules/playwright/package.json").version')
     [[ "$playwright_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Playwright 버전을 확인하세요." >&2; exit 1; }
     $SSH "apt-get update && apt-get install -y fonts-noto-cjk poppler-utils && install -d -o www-data -g www-data -m 0700 $APIROOT/feasibility-data $APIROOT/data_raw/feasibility $APIROOT/data_raw/feasibility/cache"
@@ -128,11 +127,11 @@ case "$CMD" in
 
   verify-feasibility)
     code=$(curl -sS -o /dev/null -w "%{http_code}" "https://$DOMAIN/feasibility/")
-    if [[ "$code" != 401 ]]; then
-      echo "$code /feasibility/ (예상 HTTP 코드 401)" >&2
+    if [[ "$code" != 200 ]]; then
+      echo "$code /feasibility/ (예상 HTTP 코드 200)" >&2
       exit 1
     fi
-    echo "$code /feasibility/ — 정상: 인증 필요"
+    echo "$code /feasibility/ — 정상: 열림"
     ;;
 
   *) echo "사용법: $0 {stage|deploy|setup|verify|setup-api|deploy-api|verify-api|setup-feasibility|deploy-feasibility|verify-feasibility}" >&2; exit 1 ;;

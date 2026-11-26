@@ -62,6 +62,7 @@
 
   /* ---------- ROUTE: 모드 전환 (B 정리 — 사이드바가 직접 호출) ---------- */
   function activate(mode) {
+    if (!mode || mode === 'undefined') return;
     STATE.activeMode = mode;
     if (typeof window.switchMode === 'function') {
       window.switchMode(mode);
@@ -163,7 +164,9 @@
     if (!btn) return;
     const action = btn.dataset.action;
     if (action === 'activate') {
-      activate(btn.dataset.mode);
+      const mode = btn.dataset.mode;
+      if (!mode || mode === 'undefined') return;
+      activate(mode);
     } else if (action === 'toggle-subgroup') {
       const sgid = btn.dataset.subgroup;
       if (STATE.expandedSubgroups.has(sgid)) STATE.expandedSubgroups.delete(sgid);
