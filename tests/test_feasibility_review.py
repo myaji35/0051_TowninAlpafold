@@ -95,7 +95,7 @@ def test_review_finance_matches_existing_calculations_and_renders_both_pdfs(tmp_
     calls = []
     monkeypatch.setattr(cli, "print_pdf", lambda html, pdf: calls.append((html.name, pdf.name)))
     assert cli.generate(address=ADDRESS, assumptions=PRESET, out=tmp_path) == tmp_path.resolve()
-    assert calls == [("feasibility.html", "feasibility.pdf"), ("review.html", "review.pdf")]
+    assert calls == [("feasibility.html", "feasibility.pdf"), ("review.html", "review.pdf"), ("form.html", "form.pdf")]
     legacy = json.loads((tmp_path / "feasibility.json").read_text())
     review = json.loads((tmp_path / "review.json").read_text())
     finance = {cell["label"]: cell["value"] for block in review["sections"][TITLES[5]]["blocks"]
@@ -124,7 +124,7 @@ def test_rules_only_show_as_got_after_verification(mock_lookup, monkeypatch):
 
 def test_input_only_generates_existing_artifacts(tmp_path, offline):
     cli.generate(input_path=PRESET, out=tmp_path, pdf=False)
-    assert {path.name for path in tmp_path.iterdir()} == {"feasibility.json", "feasibility.html"}
+    assert {path.name for path in tmp_path.iterdir()} == {"feasibility.json", "feasibility.html", "form.html"}
 
 
 def test_incomplete_review_calculates_ltv_from_explicit_loan_and_price(tmp_path, mock_lookup):

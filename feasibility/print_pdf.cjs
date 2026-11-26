@@ -52,8 +52,16 @@ async function main() {
     await page.goto(pathToFileURL(input).href, { waitUntil: 'commit' });
     // The local document may reference remote styles and scripts.
     await page.waitForSelector('.checks', { state: 'attached' });
-    const map = page.locator('#map');
-    if (await map.count()) {
+    const formMap = await page.locator('[data-print-map]').count();
+    if (formMap) {
+      await page.emulateMedia({ media: 'print' });
+      try {
+        await page.waitForFunction(() => document.documentElement.dataset.mapReady === '1',
+          undefined, { timeout: 15000 });
+      } catch (error) {
+        if (error.name !== 'TimeoutError') throw error;
+      }
+    } else if (await page.locator('#map').count()) {
       try {
         await page.waitForFunction(() => document.querySelector('#map').dataset.state !== 'loading',
           undefined, { timeout: 8000 });

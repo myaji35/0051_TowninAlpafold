@@ -13,6 +13,7 @@ from .model import REVENUE_FIELDS, infer_revenue_kind, load_property
 from .pdf import print_pdf
 from .registry import parse_registry
 from .render import render_html, render_incomplete
+from .render_form import render_form
 from .render_review import render_review
 from .review import build_review
 
@@ -87,8 +88,13 @@ def generate(address=None, input_path=None, assumptions=None, registry=None, pho
         json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
         encoding="utf-8",
     )
-    if pdf:
-        print_pdf(html_path, output / "feasibility.pdf")
+    pdf_inputs = [html_path]
+    form_data = data
+    if data["site"].get("photo"):
+        form_data = {**data, "site": {**data["site"], "photo": str(input_dir / data["site"]["photo"])}}
+    form_path = output / "form.html"
+    form_path.write_text(render_form(form_data, None if missing else result, warnings, summary, address),
+                         encoding="utf-8")
     if address:
         review = build_review(data, summary, None if missing else result, warnings, address=address)
         review_path = output / "review.html"
@@ -96,8 +102,10 @@ def generate(address=None, input_path=None, assumptions=None, registry=None, pho
         (output / "review.json").write_text(
             json.dumps(review, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8",
         )
-        if pdf:
-            print_pdf(review_path, output / "review.pdf")
+        pdf_inputs.append(review_path)
+    if pdf:
+        for path in (*pdf_inputs, form_path):
+            print_pdf(path, path.with_suffix(".pdf"))
     return output.resolve()
 
 

@@ -20,6 +20,7 @@ class Meta:
     client: str | None = None
     contact: str | None = None
     source: str | None = None
+    note: str | None = None
 
 
 @dataclass
@@ -51,6 +52,7 @@ class Site:
     pnu: str | None = None
     lawd_cd: str | None = None
     parcel_address: str | None = None
+    remark: str | None = None
 
 
 @dataclass

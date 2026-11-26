@@ -406,8 +406,7 @@ def _trade_market(prop, result):
     return _section("주변 실거래 시세(토지평당가)", _rows(rows), "trade-market")
 
 
-def _media(prop, result=None):
-    site = prop.site
+def _media_parts(site, input_dir, *, print_map=False, zoom=16):
     scripts = ""
     map_body = "좌표 미확보"
     has_coordinates = (type(site.latitude) in (int, float) and -90 <= site.latitude <= 90
@@ -415,6 +414,23 @@ def _media(prop, result=None):
     if has_coordinates:
         map_body = '<div id="map" data-state="loading">지도 불러오는 중</div>'
         center = json.dumps([site.longitude, site.latitude])
+        options = ", preserveDrawingBuffer: true" if print_map else ""
+        ready = """
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const canvas = map.getCanvas();
+        const image = document.createElement('img');
+        image.className = 'print-map-image';
+        image.alt = '';
+        image.onload = () => {
+          element.dataset.snapshot = '1';
+          document.documentElement.dataset.mapReady = '1';
+        };
+        image.onerror = () => { document.documentElement.dataset.mapReady = '1'; };
+        canvas.before(image);
+        try { image.src = canvas.toDataURL('image/png'); }
+        catch { document.documentElement.dataset.mapReady = '1'; }
+      }));
+    """ if print_map else ""
         scripts = f"""
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script>
@@ -430,10 +446,10 @@ function drawPropertyMap() {{
   if (element.dataset.state !== 'loading') return;
   try {{
     element.textContent = '';
-    const map = new maplibregl.Map({{container: element, center: {center}, zoom: 16,
-      style: 'https://tiles.openfreemap.org/styles/liberty', interactive: false}});
+    const map = new maplibregl.Map({{container: element, center: {center}, zoom: {zoom},
+      style: 'https://tiles.openfreemap.org/styles/liberty', interactive: false{options}}});
     new maplibregl.Marker().setLngLat({center}).addTo(map);
-    map.once('idle', () => {{ element.dataset.state = 'ready'; }});
+    map.once('idle', () => {{ element.dataset.state = 'ready';{ready} }});
   }} catch {{ failPropertyMap(); }}
 }}
 </script>
@@ -441,7 +457,7 @@ function drawPropertyMap() {{
  onload="drawPropertyMap()" onerror="failPropertyMap()"></script>"""
     photo = "사진 미확보"
     if site.photo:
-        path = prop.input_dir / site.photo
+        path = input_dir / site.photo
         mime, _ = mimetypes.guess_type(path.name)
         if mime in {"image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"}:
             try:
@@ -457,6 +473,12 @@ function drawPropertyMap() {{
     photo_source = _cell("입력 사진", site.source.get("photo")) if has_photo else ""
     if not has_photo:
         photo = _cell(photo)
+    return map_body, map_source, photo, photo_source, scripts
+
+
+def _media(prop, result=None):
+    site = prop.site
+    map_body, map_source, photo, photo_source, scripts = _media_parts(site, prop.input_dir)
     purchase_rows = _rows([
         ("매입 대상", site.address, _address_source(site)),
         ("매입가", _money(prop.acquisition.price), "수기"),

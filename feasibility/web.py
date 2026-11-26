@@ -18,7 +18,7 @@ DATA_ROOT = ROOT / "data_raw" / "feasibility"
 PRESETS_DIR = Path(__file__).resolve().parent / "presets"
 MAX_PDF_BYTES = 20 * 1024 * 1024
 FILE_TYPES = {"html": "text/html; charset=utf-8", "pdf": "application/pdf", "json": "application/json; charset=utf-8"}
-OUTPUT_FILES = {f"{report}.{ext}" for report in ("review", "feasibility") for ext in FILE_TYPES}
+OUTPUT_FILES = {f"{report}.{ext}" for report in ("review", "feasibility") for ext in FILE_TYPES} | {"form.html", "form.pdf"}
 SLUG = re.compile(r"[\w-]+")
 
 PAGE = """<!doctype html>
@@ -95,11 +95,16 @@ iframe { display:block; width:100%; height:min(78vh,60rem); margin-top:1rem; bor
     <article class="preview-head">
       <h2>검토 양식 미리보기</h2>
       <nav aria-label="검토 양식 파일">
-        <a id="download" download="review.pdf">PDF 내려받기</a>
+        <a id="download" download="form.pdf">PDF 내려받기</a>
+        <a id="download-appendix" download="review.pdf">부록 PDF 내려받기</a>
         <a id="open-report" target="_blank" rel="noopener">새 창으로 보기</a>
       </nav>
     </article>
-    <iframe id="report" title="검토 양식 미리보기" sandbox></iframe>
+    <nav aria-label="미리보기 전환">
+      <a id="form-view" aria-current="page">원본 양식(자료표)</a> |
+      <a id="appendix-view">1~8 검토(부록)</a>
+    </nav>
+    <iframe id="report" title="검토 양식 미리보기" sandbox="allow-scripts"></iframe>
   </section>
   <section><h2>최근 생성</h2>
     <p id="recent-empty" <!--RECENT_HIDDEN-->>아직 생성된 검토 양식이 없습니다.</p>
@@ -110,6 +115,20 @@ iframe { display:block; width:100%; height:min(78vh,60rem); margin-top:1rem; bor
 const byId = id => document.getElementById(id);
 const form = byId("generate-form");
 const statusMessage = byId("status");
+function preview(link) {
+  for (const id of ["form-view", "appendix-view"]) byId(id).removeAttribute("aria-current");
+  link.setAttribute("aria-current", "page");
+  byId("report").src = link.href;
+  byId("open-report").href = link.href;
+}
+for (const id of ["form-view", "appendix-view"]) {
+  const link = byId(id);
+  link.addEventListener("click", event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    preview(link);
+  });
+}
 
 form.addEventListener("submit", async event => {
   event.preventDefault();
@@ -147,9 +166,11 @@ form.addEventListener("submit", async event => {
       throw new Error("서버 오류(HTTP " + response.status + ")");
     }
     if (!response.ok) throw new Error(result.error || "검토 양식을 생성하지 못했습니다.");
-    byId("report").src = result.html;
+    byId("form-view").href = result.html;
+    byId("appendix-view").href = result.review_html;
     byId("download").href = result.pdf;
-    byId("open-report").href = result.html;
+    byId("download-appendix").href = result.review_pdf;
+    preview(byId("form-view"));
     byId("preview").hidden = false;
     const item = document.createElement("li");
     const link = document.createElement("a");
@@ -202,14 +223,18 @@ def _recent(root):
     for entry in root.iterdir():
         if entry.name.startswith("."):
             continue
-        path = _report_file(root, entry.name, "review.html")
+        filename = "form.html"
+        path = _report_file(root, entry.name, filename)
+        if path is None:
+            filename = "review.html"
+            path = _report_file(root, entry.name, filename)
         if path:
             try:
-                reports.append((path.stat().st_mtime_ns, entry.name))
+                reports.append((path.stat().st_mtime_ns, entry.name, filename))
             except OSError:
                 continue
     recent = []
-    for _, slug in sorted(reports, reverse=True)[:10]:
+    for _, slug, filename in sorted(reports, reverse=True)[:10]:
         title = slug
         metadata = _report_file(root, slug, "review.json")
         if metadata:
@@ -219,14 +244,14 @@ def _recent(root):
                     title = project
             except (OSError, ValueError, AttributeError):
                 pass
-        recent.append((slug, title))
+        recent.append((slug, title, filename))
     return recent
 
 
 def _page(presets, recent):
     options = "".join(f'<option value="{html.escape(name)}">{html.escape(Path(name).stem)}</option>' for name in presets)
-    links = "".join(f'<li><a href="/out/{quote(slug)}/review.html" target="_blank" rel="noopener">'
-                    f'{html.escape(title)}</a></li>' for slug, title in recent)
+    links = "".join(f'<li><a href="/out/{quote(slug)}/{filename}" target="_blank" rel="noopener">'
+                    f'{html.escape(title)}</a></li>' for slug, title, filename in recent)
     return PAGE.replace("<!--RECENT_HIDDEN-->", "hidden" if recent else "").replace(
         "<!--RECENT-->", links).replace("<!--PRESETS-->", options)
 
@@ -360,7 +385,8 @@ class ReviewHandler(BaseHTTPRequestHandler):
                 shutil.rmtree(registry.parent, ignore_errors=True)
             return self._json(500, {"error": "검토 양식을 생성하지 못했습니다. 입력과 서버 상태를 확인해 주세요."})
         prefix = f"/out/{quote(slug)}"
-        self._json(200, {"html": f"{prefix}/review.html", "pdf": f"{prefix}/review.pdf"})
+        self._json(200, {"html": f"{prefix}/form.html", "pdf": f"{prefix}/form.pdf",
+                         "review_html": f"{prefix}/review.html", "review_pdf": f"{prefix}/review.pdf"})
 
 
 def create_server(port=8765, *, data_root=DATA_ROOT, presets_dir=PRESETS_DIR):

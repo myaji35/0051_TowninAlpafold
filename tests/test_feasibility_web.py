@@ -24,6 +24,7 @@ def app(tmp_path, monkeypatch):
         out = kwargs["out"]
         out.mkdir(parents=True, exist_ok=True)
         (out / "review.html").write_text("<h1>시험 검토 양식</h1>", encoding="utf-8")
+        (out / "form.html").write_text("<h1>시험 원본 양식</h1>", encoding="utf-8")
         (out / "review.json").write_text(json.dumps({"project": kwargs["address"]}), encoding="utf-8")
         return out
 
@@ -62,6 +63,7 @@ def test_local_form_lists_address_pdf_and_default_preset(app):
     assert '<option value="">없음(주소만)</option><option value="sample.json">sample</option>' in page
     assert page.count('type="submit"') == 1
     assert 'id="report"' in page and "PDF 내려받기" in page
+    assert "원본 양식(자료표)" in page and "1~8 검토(부록)" in page and "부록 PDF 내려받기" in page
 
 
 def test_generate_with_pdf_and_preset_returns_only_served_artifacts(app):
@@ -70,9 +72,12 @@ def test_generate_with_pdf_and_preset_returns_only_served_artifacts(app):
     status, body = _request(server, "POST", _generate_path(preset="sample.json"), upload)
     assert status == 200
     urls = json.loads(body)
-    assert set(urls) == {"html", "pdf"} and urls["html"].startswith("/out/")
+    assert set(urls) == {"html", "pdf", "review_html", "review_pdf"}
+    assert urls["html"].startswith("/out/") and urls["html"].endswith("/form.html")
+    assert urls["pdf"].endswith("/form.pdf") and urls["review_pdf"].endswith("/review.pdf")
     assert "private fixture" not in body
-    assert _request(server, "GET", urls["html"]) == (200, "<h1>시험 검토 양식</h1>")
+    assert _request(server, "GET", urls["html"]) == (200, "<h1>시험 원본 양식</h1>")
+    assert _request(server, "GET", urls["review_html"]) == (200, "<h1>시험 검토 양식</h1>")
     call, = calls
     assert call["address"] == ADDRESS and call["pdf"] is True
     assert call["assumptions"] == server.presets_dir / "sample.json"
@@ -81,7 +86,7 @@ def test_generate_with_pdf_and_preset_returns_only_served_artifacts(app):
     assert call["registry"] == uploaded and uploaded.read_bytes() == upload
     assert call["out"].name.startswith(".tmp-") and not call["out"].exists()
     assert (root / "out" / slug / "review.html").is_file()
-    assert _request(server, "GET", urls["html"].replace("review.html", "registry.pdf"))[0] == 404
+    assert _request(server, "GET", urls["html"].replace("form.html", "registry.pdf"))[0] == 404
     assert ADDRESS in _request(server, "GET", "/")[1]
 
 
@@ -148,6 +153,16 @@ def test_recent_reports_are_latest_ten_and_escape_metadata(app):
     assert links.index("report-11") < links.index("report-10")
     assert "report-1/" not in links and "report-0/" not in links
     assert "&lt;주소 11&gt;" in links
+
+
+def test_recent_accepts_form_only_report_and_links_to_form(app):
+    server, root, _ = app
+    target = root / "out" / "form-only"
+    target.mkdir(parents=True)
+    (target / "form.html").write_text("form")
+    (target / "form.pdf").write_bytes(b"%PDF-1.7")
+    assert "/out/form-only/form.html" in _request(server, "GET", "/")[1]
+    assert _request(server, "GET", "/out/form-only/form.pdf") == (200, "%PDF-1.7")
 
 
 def test_empty_attached_pdf_is_rejected_but_address_only_is_allowed(app):
