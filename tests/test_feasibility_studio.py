@@ -211,3 +211,35 @@ def test_autofill_preserves_sources_and_handles_failures(server, monkeypatch):
     status, body = _post(server, "/api/autofill", payload)
     assert status == 200 and "직접 입력" in json.loads(body)["error"]
     assert "private backend details" not in body
+
+
+def test_studio_groups_pagoda_and_compares_original_presets(server):
+    status, page = _request(server, "GET", "/studio")
+    assert status == 200
+    group = page.split('<optgroup label="종로3가역 낙원동 파고다빌딩">', 1)[1].split("</optgroup>", 1)[0]
+    names = re.findall(r'<option value="([^"]+)">', group)
+    assert len(names) == 4
+    assert 'id="comparison"' in page and 'aria-label="안 비교"' in page
+    status, body = _post(server, "/api/compare", {"presets": names})
+    assert status == 200
+    for name, row in zip(names, json.loads(body), strict=True):
+        data = _preset(name)
+        result = analyze(data)
+        assert row == {"scenario": data["meta"]["scenario"], "total": result["costs"]["total"],
+                       "equity": data["financing"]["equity"], "annual_net": result["annual"]["net"],
+                       "yields": result["yields"], "exit_profit": result["exit"]["gross_profit"]}
+
+
+@pytest.mark.parametrize("names", [
+    ["mz_pagoda_remodel.json", "../mz_pagoda_split-b.json"],
+    ["mz_pagoda_remodel.json", "mz_yeoksam-goodpeople_yeoksam.json"],
+    ["mz_pagoda_remodel.json", "mz_pagoda_remodel.json"],
+    ["mz_pagoda_remodel.json", {}],
+])
+def test_compare_rejects_invalid_preset_lists(server, names):
+    assert _post(server, "/api/compare", {"presets": names})[0] == 400
+
+
+def test_compare_uses_studio_post_origin_check(server):
+    names = ["mz_pagoda_remodel.json", "mz_pagoda_split-b.json"]
+    assert _post(server, "/api/compare", {"presets": names}, {"Origin": "https://elsewhere.test"})[0] == 403

@@ -38,6 +38,17 @@ def analyze(data: dict) -> dict:
             site.parcel_address or site.address, purchase_price=prop.acquisition.price,
             land_pyeong=areas["land_pyeong"], exit_unit_price=result["exit"]["land_price_per_pyeong"],
         )
+        warnings = check(prop, result)
+        for label, computed in (
+            ("사업비 계", result["costs"]["total"]),
+            ("월수익", result["monthly"]["net"]),
+            ("월 수익(금융이자제외)", result["monthly"]["before_interest"]),
+        ):
+            declared = prop.declared.metrics.get(label)
+            if declared is not None and abs(declared - computed) > 1:
+                warnings.append({"code": "MZ", "severity": "warn",
+                                 "message": f"자료표의 {label} 표기값과 계산값이 다릅니다.",
+                                 "declared": declared, "computed": computed})
         output = {
             "trade_comparison": {
                 **trade,
@@ -58,8 +69,9 @@ def analyze(data: dict) -> dict:
             "annual": result["annual"],
             "yields": result["yields"],
             "exit": result["exit"],
+            "equity": result["financing"]["equity"],
             "loans": [loan["amount"] for loan in result["financing"]["tranches"]],
-            "warnings": check(prop, result),
+            "warnings": warnings,
             "location": {"latitude": site.latitude, "longitude": site.longitude},
             "facts": {
                 "land_area": {"value": result["areas"]["land_m2"],
@@ -114,7 +126,7 @@ dialog form{text-align:right}
 .chips span{display:block;padding:.55rem .75rem;border:1px solid var(--line);border-radius:var(--radius)}
 .chips input:checked + span,[role=tab][aria-selected=true]{background:var(--soft);border-color:var(--accent)}
 .chips input:focus-visible + span{outline:2px solid var(--accent);outline-offset:2px}
-.analysis > [role=tablist]{display:flex;flex-shrink:0;position:sticky;top:0;z-index:3;background:var(--canvas);gap:.35rem;overflow-x:auto;padding:.2rem}
+.analysis > [role=tablist]{display:flex;flex-shrink:0;position:sticky;top:0;z-index:5;background:var(--canvas);gap:.35rem;overflow-x:auto;padding:.2rem .2rem .65rem;border-bottom:1px solid var(--line)}
 [role=tab]{flex:none}
 #district-items{list-style:disc;padding-inline-start:1.35rem}
 main{display:grid;grid-template-columns:250px minmax(0,1fr) 310px;gap:1px;background:var(--line);min-height:0}
@@ -151,6 +163,8 @@ legend{padding:0 .25rem;font-weight:750}
 .card .value{font-size:1.26rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #map,#map-note{height:14rem;border-radius:.45rem;background:var(--soft)}
 #map-note{display:grid;place-items:center;text-align:center}
+.comparison-scroll{overflow-x:auto}
+.comparison-scroll td{white-space:nowrap}
 table{width:100%;border-collapse:collapse;margin-top:.35rem;font-variant-numeric:tabular-nums}
 th,td{padding:.42rem .12rem;border-bottom:1px solid var(--line)}
 th{text-align:left;font-weight:550}
@@ -227,6 +241,18 @@ ul{padding:0;margin:0;list-style:none}
         <section class="block"><h3>사업비 구성</h3><table aria-label="사업비 구성"><tbody id="costs"></tbody></table></section>
         <section class="block"><h3>연 수익 구조</h3><table aria-label="연 수익 구조"><tbody id="annual"></tbody></table></section>
       </div>
+      <section id="comparison" class="block flow" hidden>
+        <h3>안 비교</h3>
+        <p id="comparison-status" class="muted" role="status"></p>
+        <div class="comparison-scroll" tabindex="0" role="region" aria-label="안 비교 표">
+          <table aria-label="안 비교"><thead><tr>
+            <th scope="col">안 이름</th><th scope="col">총사업비</th><th scope="col">자기자본</th>
+            <th scope="col">연 순수익</th><th scope="col">사업비 수익률 (이자 전)</th>
+            <th scope="col">사업비 수익률 (이자 후)</th><th scope="col">자기자본 수익률 (이자 후)</th>
+            <th scope="col">매각차익 (비용·세금 전)</th>
+          </tr></thead><tbody id="comparison-rows"></tbody></table>
+        </div>
+      </section>
       <section class="block flow"><h3>검산 경고</h3><ul class="flow" id="warnings"></ul></section>
     </div>
   </section>
@@ -307,7 +333,7 @@ function blankProperty() {
 }
 
 let property, baseline, preset = "", selected = null, result = null;
-let timer, revision = 0, loadVersion = 0, pdfVersion = 0;
+let timer, revision = 0, loadVersion = 0, comparisonVersion = 0, pdfVersion = 0;
 let records = [];
 try { records = JSON.parse(localStorage.getItem(storageKey) || "[]"); }
 catch { status("register-status", "저장된 물건 목록을 읽지 못했습니다.", true); }
@@ -374,7 +400,37 @@ function install(data, choice = "", original = null) {
   status("register-status", "");
   renderAnalysis(null);
   renderVariables();
+  renderComparison();
   schedule();
+}
+async function renderComparison() {
+  const version = ++comparisonVersion;
+  const group = $("preset").selectedOptions[0]?.parentElement;
+  const names = group?.tagName === "OPTGROUP" ? Array.from(group.children, option => option.value) : [];
+  $("comparison").hidden = names.length < 2;
+  $("comparison-rows").replaceChildren();
+  if (names.length < 2) return;
+  status("comparison-status", "계산 중…");
+  try {
+    const rows = await post("/api/compare", {presets:names});
+    if (version !== comparisonVersion) return;
+    $("comparison-rows").replaceChildren(...rows.map(item => {
+      const row = node("tr");
+      const heading = node("th", item.scenario);
+      heading.scope = "row";
+      const values = [
+        amount(item.total), amount(item.equity), amount(item.annual_net),
+        percent(item.yields.before_interest_on_cost_pct),
+        percent(item.yields.after_interest_on_cost_pct),
+        percent(item.yields.after_interest_on_equity_pct), amount(item.exit_profit)
+      ];
+      row.append(heading, ...values.map(value => node("td", value)));
+      return row;
+    }));
+    status("comparison-status", "예시 안의 원본 입력값 기준");
+  } catch (error) {
+    if (version === comparisonVersion) reportError("comparison-status", error);
+  }
 }
 function schedule() {
   clearTimeout(timer);
@@ -622,7 +678,7 @@ function warningValue(value, code, label) {
   if (typeof value === "object") return Object.entries(value)
     .map(([key, item]) => (checkLabels[key] || key) + " " + warningValue(item, code, key)).join(" · ");
   if (typeof value !== "number") return String(value);
-  if (["C3","C5","C6","C7","C14"].includes(code)) return amount(value);
+  if (["C3","C5","C6","C7","C14","MZ"].includes(code)) return amount(value);
   if (["C4","C8","C10"].includes(code)) return percent(value);
   if (code === "C2" || label === "면적") return num(value) + "㎡";
   return num(value);
@@ -645,7 +701,8 @@ function showMap(location) {
     $("map").hidden = !visible;
     $("map-note").hidden = visible;
   };
-  $("map-note").textContent = hasLocation ? "지도를 불러오지 못했습니다." : "위치 미확보";
+  $("map-note").textContent = hasLocation
+    ? `지도 로딩 실패 · 위도 ${latitude}, 경도 ${longitude}` : "위치 미확보";
   if (!hasLocation || !window.maplibregl) {
     show(false);
     mapCoordinates = null;
@@ -902,6 +959,7 @@ async function loadPreset(choice) {
   const version = ++loadVersion;
   if (!choice) {
     preset = "";
+    renderComparison();
     invalidatePdf();
     return;
   }

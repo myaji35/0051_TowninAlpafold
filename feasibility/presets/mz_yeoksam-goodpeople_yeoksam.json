@@ -1,0 +1,287 @@
+{
+  "meta": {
+    "project_name": "선릉역 좋은사람좋은집 오피스텔빌딩",
+    "project_key": "yeoksam-goodpeople",
+    "scenario": "역삼역",
+    "purpose": "호텔 용도변경",
+    "company": "(주)엠지그룹",
+    "source": "MZ 프로젝트 타당성분석 자료표",
+    "asset_type": "hotel",
+    "scheme": "remodel"
+  },
+  "site": {
+    "address": "서울 강남구 역삼동 706-12번지",
+    "parcels": [
+      {
+        "lot": "706-12",
+        "area_m2": 293.1,
+        "source": "수기"
+      }
+    ],
+    "latitude": 37.5045,
+    "longitude": 127.048,
+    "source": {
+      "latitude": "수기·근사",
+      "longitude": "수기·근사"
+    },
+    "zoning": "일반상업지역",
+    "district_plan": "지구단위계획(테헤란)"
+  },
+  "building": {
+    "floors": [
+      {
+        "name": "지1층",
+        "level": "below",
+        "area_m2": 127.14,
+        "source": {
+          "current_use": [
+            "주차장(기계식)"
+          ]
+        },
+        "use": "주차장(기계식)"
+      },
+      {
+        "name": "1층",
+        "level": "above",
+        "area_m2": 111.25999999999999,
+        "source": {
+          "current_use": [
+            "2종근생시설(일반음식점)",
+            "주차장(기계식)"
+          ]
+        },
+        "use": "2종근생시설(일반음식점) · 주차장(기계식)"
+      },
+      {
+        "name": "2층",
+        "level": "above",
+        "area_m2": 159.1,
+        "source": {
+          "current_use": [
+            "2종근생시설(일반음식점)"
+          ]
+        },
+        "use": "2종근생시설(일반음식점)"
+      },
+      {
+        "name": "3층",
+        "level": "above",
+        "area_m2": 159.75,
+        "source": {
+          "current_use": [
+            "업무시설(오피스텔-5호)"
+          ],
+          "planned_use": [
+            "객실5"
+          ]
+        },
+        "rooms": 5,
+        "use": "객실5"
+      },
+      {
+        "name": "4층",
+        "level": "above",
+        "area_m2": 159.75,
+        "source": {
+          "current_use": [
+            "업무시설(오피스텔-5호)"
+          ],
+          "planned_use": [
+            "객실5"
+          ]
+        },
+        "rooms": 5,
+        "use": "객실5"
+      },
+      {
+        "name": "5층",
+        "level": "above",
+        "area_m2": 159.75,
+        "source": {
+          "current_use": [
+            "업무시설(오피스텔-5호)"
+          ],
+          "planned_use": [
+            "객실5"
+          ]
+        },
+        "rooms": 5,
+        "use": "객실5"
+      },
+      {
+        "name": "6층",
+        "level": "above",
+        "area_m2": 159.75,
+        "source": {
+          "current_use": [
+            "업무시설(오피스텔-5호)"
+          ],
+          "planned_use": [
+            "객실5"
+          ]
+        },
+        "rooms": 5,
+        "use": "객실5"
+      },
+      {
+        "name": "7층",
+        "level": "above",
+        "area_m2": 159.75,
+        "source": {
+          "current_use": [
+            "업무시설(오피스텔-5호)"
+          ],
+          "planned_use": [
+            "객실5"
+          ]
+        },
+        "rooms": 5,
+        "use": "객실5"
+      },
+      {
+        "name": "8층",
+        "level": "above",
+        "area_m2": 133.93,
+        "source": {
+          "current_use": [
+            "2종근생시설(사진관)"
+          ],
+          "planned_use": [
+            "객실5"
+          ]
+        },
+        "rooms": 5,
+        "use": "객실5"
+      },
+      {
+        "name": "9층",
+        "level": "above",
+        "area_m2": 133.93,
+        "source": {
+          "current_use": [
+            "2종근생시설(제조업소)"
+          ],
+          "planned_use": [
+            "객실5"
+          ]
+        },
+        "rooms": 5,
+        "use": "객실5"
+      },
+      {
+        "name": "10층",
+        "level": "above",
+        "area_m2": 133.93,
+        "source": {
+          "current_use": [
+            "2종근생시설(수리점)"
+          ],
+          "planned_use": [
+            "객실5"
+          ]
+        },
+        "rooms": 5,
+        "use": "객실5"
+      },
+      {
+        "name": "11층",
+        "level": "above",
+        "area_m2": 133.93,
+        "source": {
+          "current_use": [
+            "2종근생시설(사무소)"
+          ],
+          "planned_use": [
+            "객실5"
+          ]
+        },
+        "rooms": 5,
+        "use": "객실5"
+      },
+      {
+        "name": "12층",
+        "level": "above",
+        "area_m2": 133.93,
+        "source": {
+          "current_use": [
+            "2종근생시설(사무소)"
+          ],
+          "planned_use": [
+            "객실5"
+          ]
+        },
+        "rooms": 5,
+        "use": "객실5"
+      },
+      {
+        "name": "13층",
+        "level": "above",
+        "area_m2": 133.93,
+        "source": {
+          "current_use": [
+            "2종근생시설(사무소)"
+          ],
+          "planned_use": [
+            "객실5"
+          ]
+        },
+        "rooms": 5,
+        "use": "객실5"
+      }
+    ],
+    "footprint_m2": 169.23,
+    "total_area_m2": 1999.8300000000004,
+    "coverage_pct": 57.74,
+    "far_pct": 620.87
+  },
+  "acquisition": {
+    "price": 21000000000.0,
+    "tax_rate": 0.05
+  },
+  "construction": {
+    "area_pyeong": 484.7026438381027,
+    "cost_per_pyeong": 5000000.0
+  },
+  "financing": {
+    "tranches": [
+      {
+        "name": "부동산담보대출",
+        "amount": 19500000000.0,
+        "interest_rate": 0.05
+      }
+    ],
+    "equity": 4973513219.190514
+  },
+  "operation": {
+    "revenue": {
+      "kind": "hotel",
+      "rooms": 55,
+      "adr": 230000.0,
+      "occupancy": 0.85
+    },
+    "expense_rate": 0.36
+  },
+  "exit": {
+    "method": "price",
+    "price": 36000000000.0
+  },
+  "declared": {
+    "total_area_m2": 1999.8300000000004,
+    "above_area_pyeong": 566.4861758122089,
+    "below_area_pyeong": 38.45967693145381,
+    "coverage_pct": 57.74,
+    "far_pct": 620.87,
+    "rooms": 55,
+    "metrics": {
+      "ADR": 195500.0,
+      "ARR": 230000.0,
+      "사업비 계": 24473513219.190514,
+      "월수익": 125198000.00000003,
+      "월 수익(금융이자제외)": 206448000.00000003
+    },
+    "yield_pct": 10.122682337480692,
+    "exit_profit": 11526486780.809486,
+    "exit_price_per_pyeong": 406034800.4094166,
+    "exit_basis": "land"
+  }
+}

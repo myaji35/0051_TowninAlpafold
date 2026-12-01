@@ -13,6 +13,7 @@ from uuid import uuid4
 
 from .autofill import autofill
 from .cli import generate
+from .model import load_property
 from .studio import STUDIO_PAGE, analyze
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -269,10 +270,23 @@ def _studio_page(presets, base_path):
         "yeoksam_hotel_mg_2026-11-24.json": "역삼역 신축호텔",
         "sample_office_lease.json": "가상 오피스 임대",
     }
-    options = "".join(
-        f'<option value="{html.escape(name)}">{html.escape(labels.get(name, f"프리셋 {index}"))}</option>'
-        for index, name in enumerate(presets, 1)
-    )
+    groups = {}
+    options = []
+    for index, (name, path) in enumerate(presets.items(), 1):
+        try:
+            meta = load_property(path).meta
+        except (OSError, ValueError):
+            meta = None
+        label = meta.scenario if meta and meta.scenario else labels.get(name, f"프리셋 {index}")
+        option = f'<option value="{html.escape(name)}">{html.escape(label)}</option>'
+        if meta and meta.project_key:
+            _, members = groups.setdefault(meta.project_key, (meta.project_name, []))
+            members.append(option)
+        else:
+            options.append(option)
+    for title, members in groups.values():
+        options.append(f'<optgroup label="{html.escape(title)}">{"".join(members)}</optgroup>')
+    options = "".join(options)
     return STUDIO_PAGE.replace("<!--BASE-->", base_path).replace("<!--PRESETS-->", options)
 
 
@@ -407,6 +421,32 @@ class ReviewHandler(BaseHTTPRequestHandler):
             json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
         except (ValueError, RecursionError, OSError):
             return self._json(400, {"error": "올바른 JSON 객체를 보내 주세요."})
+        if path == "/api/compare":
+            names = data.get("presets")
+            presets = _presets(self.server.presets_dir)
+            if (not isinstance(names, list) or not 2 <= len(names) <= len(presets)
+                    or any(not isinstance(name, str) or name not in presets for name in names)
+                    or len(set(names)) != len(names)):
+                return self._json(400, {"error": "비교할 예시 안을 두 개 이상 선택해 주세요."})
+            rows = []
+            project_key = None
+            try:
+                for name in names:
+                    assumptions = json.loads(presets[name].read_text(encoding="utf-8"))
+                    meta = load_property(assumptions).meta
+                    if not meta.project_key or (project_key is not None and meta.project_key != project_key):
+                        raise ValueError
+                    project_key = meta.project_key
+                    result = analyze(assumptions)
+                    if "error" in result:
+                        raise ValueError
+                    rows.append({"scenario": meta.scenario or meta.project_name,
+                                 "total": result["costs"]["total"], "equity": result["equity"],
+                                 "annual_net": result["annual"]["net"], "yields": result["yields"],
+                                 "exit_profit": result["exit"]["gross_profit"]})
+            except (OSError, ValueError):
+                return self._json(400, {"error": "같은 물건의 예시 안을 확인해 주세요."})
+            return self._json(200, rows)
         return self._json(200, analyze(data) if path == "/api/analyze" else _autofill_property(data))
 
     def do_POST(self):
@@ -417,7 +457,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
             return self._json(403, {"error": "로컬 입력 화면에서 요청해 주세요."})
         try:
             request = urlsplit(self.path)
-            if request.path in ("/api/analyze", "/api/autofill"):
+            if request.path in ("/api/analyze", "/api/autofill", "/api/compare"):
                 return self._studio_post(request.path)
             query = parse_qs(request.query, keep_blank_values=True, max_num_fields=10, errors="strict")
             address = query.get("address", [""])[0].strip()

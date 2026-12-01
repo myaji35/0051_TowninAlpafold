@@ -1,0 +1,242 @@
+{
+  "meta": {
+    "project_name": "종로3가역 낙원동 파고다빌딩",
+    "project_key": "pagoda",
+    "scenario": "토지분할후 개발B건물",
+    "purpose": "호텔 신축개발",
+    "company": "(주)엠지그룹",
+    "source": "MZ 프로젝트 타당성분석 자료표",
+    "asset_type": "hotel",
+    "scheme": "develop"
+  },
+  "site": {
+    "address": "서울 종로구 낙원동 150-1, -2 , 돈의동 75-6, 76-1 (4필지)",
+    "parcels": [
+      {
+        "lot": "150-1",
+        "area_m2": 284.3,
+        "source": "수기"
+      },
+      {
+        "lot": "150-2",
+        "area_m2": 79.3,
+        "source": "수기"
+      },
+      {
+        "lot": "75-6",
+        "area_m2": 12.2,
+        "source": "수기"
+      },
+      {
+        "lot": "76-1",
+        "area_m2": 376.9,
+        "source": "수기"
+      }
+    ],
+    "latitude": 37.5717,
+    "longitude": 126.9887,
+    "source": {
+      "latitude": "수기·근사",
+      "longitude": "수기·근사"
+    },
+    "zoning": "일반상업지역",
+    "district_plan": "지구단위계획(운형궁주변)",
+    "coverage_limit_pct": 60.0,
+    "far_base_pct": 450.0,
+    "far_limit_pct": 600.0,
+    "height_limit_m": 30.0
+  },
+  "building": {
+    "floors": [
+      {
+        "name": "지1층",
+        "level": "below",
+        "area_m2": 140.55,
+        "source": {
+          "planned_use": [
+            "기계실및 부대시설"
+          ]
+        },
+        "use": "기계실및 부대시설"
+      },
+      {
+        "name": "1층",
+        "level": "above",
+        "area_m2": 60.0,
+        "source": {
+          "planned_use": [
+            "로비.라운지"
+          ]
+        },
+        "use": "로비.라운지"
+      },
+      {
+        "name": "2층",
+        "level": "above",
+        "area_m2": 112.25,
+        "source": {
+          "planned_use": [
+            "객실3"
+          ]
+        },
+        "rooms": 3,
+        "use": "객실3"
+      },
+      {
+        "name": "3층",
+        "level": "above",
+        "area_m2": 112.25,
+        "source": {
+          "planned_use": [
+            "객실3"
+          ]
+        },
+        "rooms": 3,
+        "use": "객실3"
+      },
+      {
+        "name": "4층",
+        "level": "above",
+        "area_m2": 112.25,
+        "source": {
+          "planned_use": [
+            "객실3"
+          ]
+        },
+        "rooms": 3,
+        "use": "객실3"
+      },
+      {
+        "name": "5층",
+        "level": "above",
+        "area_m2": 112.25,
+        "source": {
+          "planned_use": [
+            "객실3"
+          ]
+        },
+        "rooms": 3,
+        "use": "객실3"
+      },
+      {
+        "name": "6층",
+        "level": "above",
+        "area_m2": 112.25,
+        "source": {
+          "planned_use": [
+            "객실3"
+          ]
+        },
+        "rooms": 3,
+        "use": "객실3"
+      },
+      {
+        "name": "7층",
+        "level": "above",
+        "area_m2": 112.25,
+        "source": {
+          "planned_use": [
+            "객실3"
+          ]
+        },
+        "rooms": 3,
+        "use": "객실3"
+      },
+      {
+        "name": "8층",
+        "level": "above",
+        "area_m2": 112.25,
+        "source": {
+          "planned_use": [
+            "객실3"
+          ]
+        },
+        "rooms": 3,
+        "use": "객실3"
+      },
+      {
+        "name": "9층",
+        "level": "above",
+        "area_m2": 112.25,
+        "source": {
+          "planned_use": [
+            "객실3"
+          ]
+        },
+        "rooms": 3,
+        "use": "객실3"
+      },
+      {
+        "name": "10층",
+        "level": "above",
+        "area_m2": 112.25,
+        "source": {
+          "planned_use": [
+            "객실3"
+          ]
+        },
+        "rooms": 3,
+        "use": "객실3"
+      }
+    ],
+    "footprint_m2": 112.2526,
+    "total_area_m2": 1210.8,
+    "coverage_pct": 59.9,
+    "far_pct": 511.2059765208111
+  },
+  "acquisition": {
+    "price": 5228377839.776805,
+    "tax_rate": 0.05
+  },
+  "construction": {
+    "area_pyeong": 366.26535180591685,
+    "cost_per_pyeong": 10000000.0
+  },
+  "financing": {
+    "tranches": [
+      {
+        "name": "부동산담보대출",
+        "amount": 3700000000.0,
+        "interest_rate": 0.045
+      },
+      {
+        "name": "관광기금",
+        "amount": 3662653518.059169,
+        "interest_rate": 0.0255
+      }
+    ],
+    "equity": 1789796731.7656453
+  },
+  "operation": {
+    "revenue": {
+      "kind": "hotel",
+      "rooms": 27,
+      "adr": 180000.0,
+      "occupancy": 0.8
+    },
+    "expense_rate": 0.38
+  },
+  "exit": {
+    "method": "price",
+    "price": 12000000000.0
+  },
+  "declared": {
+    "total_area_m2": 1210.8,
+    "above_area_pyeong": 289.79369592836827,
+    "below_area_pyeong": 42.51618367717346,
+    "coverage_pct": 59.9,
+    "far_pct": 511.2059765208111,
+    "rooms": 27,
+    "metrics": {
+      "ADR": 144000.0,
+      "ARR": 180000.0,
+      "사업비 계": 9152450249.824814,
+      "월수익": 50658661.27412427,
+      "월 수익(금융이자제외)": 72316800.0
+    },
+    "yield_pct": 9.481631435435668,
+    "exit_profit": 2847549750.175186,
+    "exit_price_per_pyeong": 52703068.95177361,
+    "exit_basis": "land"
+  }
+}

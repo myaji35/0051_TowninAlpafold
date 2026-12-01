@@ -21,6 +21,8 @@ class Meta:
     contact: str | None = None
     source: str | None = None
     note: str | None = None
+    scenario: str | None = None
+    project_key: str | None = None
 
 
 @dataclass

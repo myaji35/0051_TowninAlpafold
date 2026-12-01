@@ -1,0 +1,251 @@
+{
+  "meta": {
+    "project_name": "종로3가역 낙원동 파고다빌딩",
+    "project_key": "pagoda",
+    "scenario": "토지분할후 개발A건물",
+    "purpose": "호텔용도변경개발",
+    "company": "(주)엠지그룹",
+    "source": "MZ 프로젝트 타당성분석 자료표",
+    "asset_type": "hotel",
+    "scheme": "remodel"
+  },
+  "site": {
+    "address": "서울 종로구 낙원동 150-1, -2 , 돈의동 75-6, 76-1 (4필지)",
+    "parcels": [
+      {
+        "lot": "150-1",
+        "area_m2": 284.3,
+        "source": "수기"
+      },
+      {
+        "lot": "150-2",
+        "area_m2": 79.3,
+        "source": "수기"
+      },
+      {
+        "lot": "75-6",
+        "area_m2": 12.2,
+        "source": "수기"
+      },
+      {
+        "lot": "76-1",
+        "area_m2": 376.9,
+        "source": "수기"
+      }
+    ],
+    "latitude": 37.5717,
+    "longitude": 126.9887,
+    "source": {
+      "latitude": "수기·근사",
+      "longitude": "수기·근사"
+    },
+    "zoning": "일반상업지역",
+    "district_plan": "지구단위계획(운형궁주변)",
+    "coverage_limit_pct": 60.0,
+    "far_base_pct": 450.0,
+    "far_limit_pct": 600.0,
+    "height_limit_m": 30.0
+  },
+  "building": {
+    "floors": [
+      {
+        "name": "지1층",
+        "level": "below",
+        "area_m2": 546.88,
+        "source": {
+          "current_use": [
+            "주차장",
+            "보일러실",
+            "근린생활시설"
+          ],
+          "planned_use": [
+            "주차장",
+            "보일러실",
+            "부대시설"
+          ]
+        },
+        "use": "주차장 · 보일러실 · 부대시설"
+      },
+      {
+        "name": "1층",
+        "level": "above",
+        "area_m2": 338.08000000000004,
+        "source": {
+          "current_use": [
+            "목욕탕",
+            "근생시설(소매점)",
+            "주차통로"
+          ],
+          "planned_use": [
+            "로비.라운지.부대시설"
+          ]
+        },
+        "use": "로비.라운지.부대시설"
+      },
+      {
+        "name": "2층",
+        "level": "above",
+        "area_m2": 338.08,
+        "source": {
+          "current_use": [
+            "근생시설(목욕탕)",
+            "근생시설(관리사무소)"
+          ],
+          "planned_use": [
+            "객실12실"
+          ]
+        },
+        "rooms": 12,
+        "use": "객실12실"
+      },
+      {
+        "name": "3층",
+        "level": "above",
+        "area_m2": 338.08,
+        "source": {
+          "current_use": [
+            "업무시설(사무소)",
+            "2종근생시설(제조업소)",
+            "근생시설(소매점)"
+          ],
+          "planned_use": [
+            "객실12실"
+          ]
+        },
+        "rooms": 12,
+        "use": "객실12실"
+      },
+      {
+        "name": "4층",
+        "level": "above",
+        "area_m2": 338.08,
+        "source": {
+          "current_use": [
+            "업무시설(사무소)",
+            "2종근생시설(제조업소)"
+          ],
+          "planned_use": [
+            "객실12실"
+          ]
+        },
+        "rooms": 12,
+        "use": "객실12실"
+      },
+      {
+        "name": "5층",
+        "level": "above",
+        "area_m2": 338.08000000000004,
+        "source": {
+          "current_use": [
+            "업무시설(사무소)",
+            "근생시설(부동산중개업소)"
+          ],
+          "planned_use": [
+            "객실12실"
+          ]
+        },
+        "rooms": 12,
+        "use": "객실12실"
+      },
+      {
+        "name": "6층",
+        "level": "above",
+        "area_m2": 338.08,
+        "source": {
+          "current_use": [
+            "업무시설(사무소)"
+          ],
+          "planned_use": [
+            "객실12실"
+          ]
+        },
+        "rooms": 12,
+        "use": "객실12실"
+      },
+      {
+        "name": "7층",
+        "level": "above",
+        "area_m2": 338.08,
+        "source": {
+          "current_use": [
+            "근생시설(체력단련장)"
+          ],
+          "planned_use": [
+            "객실12실"
+          ]
+        },
+        "rooms": 12,
+        "use": "객실12실"
+      },
+      {
+        "name": "8층",
+        "level": "above",
+        "area_m2": 45.08,
+        "source": {
+          "current_use": [
+            "근생시설(사무소)"
+          ],
+          "planned_use": [
+            "객실 1실"
+          ]
+        },
+        "rooms": 1,
+        "use": "객실 1실"
+      }
+    ],
+    "footprint_m2": 338.08,
+    "total_area_m2": 2958.52,
+    "coverage_pct": 44.92,
+    "far_pct": 320.40000000000003
+  },
+  "acquisition": {
+    "price": 15771393383.818258,
+    "tax_rate": 0.05
+  },
+  "construction": {
+    "area_pyeong": 894.9482727327727,
+    "cost_per_pyeong": 6000000.0
+  },
+  "financing": {
+    "tranches": [
+      {
+        "name": "부동산담보대출",
+        "amount": 17500000000.0,
+        "interest_rate": 0.045
+      }
+    ],
+    "equity": 4429652689.4058075
+  },
+  "operation": {
+    "revenue": {
+      "kind": "hotel",
+      "rooms": 73,
+      "adr": 180000.0,
+      "occupancy": 0.8
+    },
+    "expense_rate": 0.38
+  },
+  "exit": {
+    "method": "price",
+    "price": 29000000000.0
+  },
+  "declared": {
+    "total_area_m2": 2958.52,
+    "above_area_pyeong": 729.5178171698227,
+    "below_area_pyeong": 165.43045556294996,
+    "coverage_pct": 44.92,
+    "far_pct": 320.40000000000003,
+    "rooms": 73,
+    "metrics": {
+      "ADR": 144000.0,
+      "ARR": 180000.0,
+      "사업비 계": 21929652689.405807,
+      "월수익": 129898200.0,
+      "월 수익(금융이자제외)": 195523200.0
+    },
+    "yield_pct": 10.699113356836174,
+    "exit_profit": 7070347310.5941925,
+    "exit_price_per_pyeong": 127365749.96678624,
+    "exit_basis": "land"
+  }
+}

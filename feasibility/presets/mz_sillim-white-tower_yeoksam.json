@@ -1,0 +1,344 @@
+{
+  "meta": {
+    "project_name": "구로디지털단지역 오피스텔(화이트타워)",
+    "project_key": "sillim-white-tower",
+    "scenario": "역삼역",
+    "purpose": "오피스텔. 호텔 용도변경",
+    "company": "(주)엠지그룹",
+    "source": "MZ 프로젝트 타당성분석 자료표",
+    "asset_type": "hotel",
+    "scheme": "remodel"
+  },
+  "site": {
+    "address": "서울 관악구 신림동 1655-13",
+    "parcels": [
+      {
+        "lot": "1655-13",
+        "area_m2": 634.8,
+        "source": "수기"
+      }
+    ],
+    "latitude": 37.4846,
+    "longitude": 126.9015,
+    "source": {
+      "latitude": "수기·근사",
+      "longitude": "수기·근사"
+    },
+    "zoning": "일반상업지역",
+    "district_plan": "지구단위계획(대림지역중심)"
+  },
+  "building": {
+    "floors": [
+      {
+        "name": "지2층",
+        "level": "below",
+        "area_m2": 353.37,
+        "source": {
+          "current_use": [
+            "기계실"
+          ]
+        },
+        "use": "기계실"
+      },
+      {
+        "name": "지1층",
+        "level": "below",
+        "area_m2": 406.41,
+        "source": {
+          "current_use": [
+            "판매시설(소매점)"
+          ],
+          "planned_use": [
+            "메디컬"
+          ]
+        },
+        "use": "메디컬",
+        "revenue": {
+          "kind": "lease",
+          "monthly_rent_per_pyeong": 0,
+          "vacancy": 0,
+          "monthly_management_income": 25000000.0
+        }
+      },
+      {
+        "name": "1층",
+        "level": "above",
+        "area_m2": 204.73000000000002,
+        "source": {
+          "current_use": [
+            "판매시설(소매점)",
+            "주차장"
+          ],
+          "planned_use": [
+            "메디컬"
+          ]
+        },
+        "use": "메디컬"
+      },
+      {
+        "name": "2층",
+        "level": "above",
+        "area_m2": 246.81,
+        "source": {
+          "current_use": [
+            "판매시설(소매점)"
+          ],
+          "planned_use": [
+            "메디컬"
+          ]
+        },
+        "use": "메디컬"
+      },
+      {
+        "name": "3층",
+        "level": "above",
+        "area_m2": 246.81,
+        "source": {
+          "current_use": [
+            "업무시설(사무소)"
+          ],
+          "planned_use": [
+            "오피스텔용도변경-11ea"
+          ]
+        },
+        "units": 11,
+        "use": "오피스텔용도변경-11ea"
+      },
+      {
+        "name": "4층",
+        "level": "above",
+        "area_m2": 246.81,
+        "source": {
+          "current_use": [
+            "업무시설(사무소)"
+          ],
+          "planned_use": [
+            "오피스텔용도변경-11ea"
+          ]
+        },
+        "units": 11,
+        "use": "오피스텔용도변경-11ea"
+      },
+      {
+        "name": "5층",
+        "level": "above",
+        "area_m2": 246.81,
+        "source": {
+          "current_use": [
+            "업무시설(사무소)"
+          ],
+          "planned_use": [
+            "오피스텔용도변경-11ea"
+          ]
+        },
+        "units": 11,
+        "use": "오피스텔용도변경-11ea"
+      },
+      {
+        "name": "6층",
+        "level": "above",
+        "area_m2": 274.25,
+        "source": {
+          "current_use": [
+            "업무시설(오피스텔)-8ea"
+          ],
+          "planned_use": [
+            "오피스텔 8ea"
+          ]
+        },
+        "units": 8,
+        "use": "오피스텔 8ea"
+      },
+      {
+        "name": "7층",
+        "level": "above",
+        "area_m2": 274.25,
+        "source": {
+          "current_use": [
+            "업무시설(오피스텔)-8ea"
+          ],
+          "planned_use": [
+            "오피스텔 8ea"
+          ]
+        },
+        "units": 8,
+        "use": "오피스텔 8ea"
+      },
+      {
+        "name": "8층",
+        "level": "above",
+        "area_m2": 274.25,
+        "source": {
+          "current_use": [
+            "업무시설(오피스텔)-8ea"
+          ],
+          "planned_use": [
+            "오피스텔 8ea"
+          ]
+        },
+        "units": 8,
+        "use": "오피스텔 8ea"
+      },
+      {
+        "name": "9층",
+        "level": "above",
+        "area_m2": 274.25,
+        "source": {
+          "current_use": [
+            "업무시설(오피스텔)-8ea"
+          ],
+          "planned_use": [
+            "오피스텔 8ea"
+          ]
+        },
+        "units": 8,
+        "use": "오피스텔 8ea"
+      },
+      {
+        "name": "10층",
+        "level": "above",
+        "area_m2": 274.25,
+        "source": {
+          "current_use": [
+            "업무시설(오피스텔)-8ea"
+          ],
+          "planned_use": [
+            "오피스텔 8ea"
+          ]
+        },
+        "units": 8,
+        "use": "오피스텔 8ea"
+      },
+      {
+        "name": "11층",
+        "level": "above",
+        "area_m2": 274.25,
+        "source": {
+          "current_use": [
+            "업무시설(오피스텔)-8ea"
+          ],
+          "planned_use": [
+            "오피스텔 8ea"
+          ]
+        },
+        "units": 8,
+        "use": "오피스텔 8ea"
+      },
+      {
+        "name": "12층",
+        "level": "above",
+        "area_m2": 274.25,
+        "source": {
+          "current_use": [
+            "업무시설(오피스텔)-8ea"
+          ],
+          "planned_use": [
+            "호텔객실-8ea"
+          ]
+        },
+        "rooms": 8,
+        "use": "호텔객실-8ea"
+      },
+      {
+        "name": "13층",
+        "level": "above",
+        "area_m2": 274.25,
+        "source": {
+          "current_use": [
+            "업무시설(오피스텔)-8ea"
+          ],
+          "planned_use": [
+            "호텔객실-8ea"
+          ]
+        },
+        "rooms": 8,
+        "use": "호텔객실-8ea"
+      },
+      {
+        "name": "14층",
+        "level": "above",
+        "area_m2": 274.25,
+        "source": {
+          "current_use": [
+            "업무시설(오피스텔)-8ea"
+          ],
+          "planned_use": [
+            "호텔객실-8ea"
+          ]
+        },
+        "rooms": 8,
+        "use": "호텔객실-8ea"
+      },
+      {
+        "name": "15층",
+        "level": "above",
+        "area_m2": 107.69,
+        "source": {
+          "current_use": [
+            "업무시설(오피스텔)-2ea"
+          ],
+          "planned_use": [
+            "호텔객실-2ea"
+          ]
+        },
+        "rooms": 2,
+        "use": "호텔객실-2ea"
+      }
+    ],
+    "footprint_m2": 361.5,
+    "total_area_m2": 4527.69,
+    "coverage_pct": 56.95,
+    "far_pct": 585.42
+  },
+  "acquisition": {
+    "price": 21300000000.0,
+    "tax_rate": 0.05
+  },
+  "construction": {
+    "area_pyeong": 1247.0929880815536,
+    "cost_per_pyeong": 2680511.759455106
+  },
+  "financing": {
+    "tranches": [
+      {
+        "name": "부동산담보대출",
+        "amount": 20500000000.0,
+        "interest_rate": 0.05
+      }
+    ],
+    "equity": 5207847419.686612
+  },
+  "operation": {
+    "revenue": {
+      "kind": "hotel",
+      "rooms": 107,
+      "adr": 150000.0,
+      "occupancy": 0.75
+    },
+    "expense_rate": 0.36
+  },
+  "exit": {
+    "method": "price",
+    "price": 37000000000.0
+  },
+  "declared": {
+    "total_area_m2": 4527.69,
+    "above_area_pyeong": 1139.7876459555932,
+    "below_area_pyeong": 229.8324157541291,
+    "coverage_pct": 56.95,
+    "far_pct": 585.42,
+    "rooms": 26,
+    "metrics": {
+      "ADR": 112500.0,
+      "ARR": 150000.0,
+      "사업비 계": 25707847419.68661,
+      "월수익": 170703333.33333334,
+      "월 수익(금융이자제외)": 256120000.0
+    },
+    "yield_pct": 11.95526000222957,
+    "exit_profit": 11292152580.313387,
+    "exit_price_per_pyeong": 192682104.599874,
+    "exit_basis": "land",
+    "units": 81
+  }
+}
