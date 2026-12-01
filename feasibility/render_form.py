@@ -54,6 +54,33 @@ tr{break-inside:avoid}*{print-color-adjust:exact;-webkit-print-color-adjust:exac
 }
 """
 
+SCREEN_CSS = """
+body{max-width:none;overflow:hidden;font-family:"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+.form{width:198mm;padding:3px 1px 1px;transform-origin:top left}
+.sheet .limits{white-space:normal;overflow-wrap:anywhere}
+.sheet .company{font-size:12pt;font-weight:750;color:#176474;padding:4px}
+.not-got{color:#63767c}
+.use .not-got{color:#557993}
+"""
+
+SCREEN_SCRIPT = """
+<script>
+const sheet = document.querySelector('.form');
+function fitSheet() {
+  if (!window.innerWidth) return;
+  const scale = window.innerWidth / parseFloat(getComputedStyle(sheet).width);
+  sheet.style.transform = `scale(${scale})`;
+  const height = Math.ceil(sheet.getBoundingClientRect().height);
+  if (height && window.parent !== window) {
+    window.parent.postMessage({type:'feasibility-form-size', height}, '*');
+  }
+}
+new ResizeObserver(fitSheet).observe(sheet);
+window.addEventListener('resize', fitSheet);
+fitSheet();
+</script>
+"""
+
 
 def _value(value, source=None):
     return _cell("—" if value is None or value == "" else value, source if value is not None and value != "" else "수기")
@@ -144,21 +171,24 @@ def _detail(value, label="", source=None):
     return (f"{_plain(label)} " if label else "") + _value(value, source)
 
 
-def _header(meta, address):
+def _header(meta, address, *, screen=False):
     asset = meta.get("asset_type")
     use = {"hotel": "관광숙박시설", "office": "업무시설", "retail": "근린생활시설"}.get(asset, ASSETS.get(asset))
     return [
         _row(_label("프로젝트명", 2), _data(meta.get("project_name"), span=4, css="center"),
-             _label("작성일/작성자"), _data(meta.get("date"), css="center"), _data(meta.get("author"), css="center")),
+             _label("작성일/작성자"), _data(meta.get("date"), css="center"),
+             _part("HappyBD", css="center") if screen else _data(meta.get("author"), css="center")),
         _row(_label("개발 목적", 2), _data(SCHEMES.get(meta.get("scheme")) or meta.get("purpose"), span=2, css="center"),
              _data(use, span=2, css="center"),
              _label("회사명"), _data(meta.get("company"), span=2, css="center")),
-        _row(_label("주 소", 2), _data(address, ADDRESS_SOURCE, span=4), _label("TEL"), _data(meta.get("contact"), span=2)),
-        _row(_label("고객 정보", 2), _data(meta.get("client"), span=4), _label("출처"), _data(meta.get("source"), span=2)),
+        _row(_label("주 소", 2), _data(address, ADDRESS_SOURCE, span=4), _label("TEL"),
+             _part("", 2) if screen else _data(meta.get("contact"), span=2)),
+        _row(_label("고객 정보", 2), _part("", 4) if screen else _data(meta.get("client"), span=4),
+             _label("출처"), _data(meta.get("source"), span=2)),
     ]
 
 
-def _parcels(parcels, summary):
+def _parcels(parcels, summary, *, screen=False):
     registry = (summary or {}).get("summary") or {}
     reg_source = _registry_source(summary or {})
     safe_owners = []
@@ -195,8 +225,8 @@ def _parcels(parcels, summary):
     rows.extend([
         _row(_label("계"), _data(_num(total, " ㎡"), total_source, css="emphasis"),
              _data(_num(_quotient(total, M2_PER_PYEONG), " 평"), total_source, css="emphasis"), _data(), _data(span=2), _data(), _data()),
-        _row(_label("갑 구"), _label("소유자"), _data(ownership or None, reg_source, span=7)),
-        _row(_label("을 구"), _label("저당권"), _data(" · ".join(rights) or None, reg_source, span=7)),
+        _row(_label("갑 구"), _label("소유자"), _part("", 7) if screen else _data(ownership or None, reg_source, span=7)),
+        _row(_label("을 구"), _label("저당권"), _part("", 7) if screen else _data(" · ".join(rights) or None, reg_source, span=7)),
     ])
     return rows, total, total_source
 
@@ -260,7 +290,7 @@ def _official_prices(parcels):
     return rows
 
 
-def _physical(data, parcels, land, land_source, result):
+def _physical(data, parcels, land, land_source, result, *, screen=False):
     site, building = data.get("site") or {}, data.get("building") or {}
     refs = data.get("references") or {}
     extra = refs.get("building_extra") or {}
@@ -284,18 +314,21 @@ def _physical(data, parcels, land, land_source, result):
     if len(floors) > 20:
         floor_rows[-1] = (_data(f"외 {len(floors) - 19}개 층", span=5),)
     site_media = SimpleNamespace(latitude=site.get("latitude"), longitude=site.get("longitude"),
-                                 photo=site.get("photo"), source=site.get("source") or {},
+                                 photo=None if screen else site.get("photo"), source=site.get("source") or {},
                                  address=site.get("address"))
-    map_body, _, photo, _, scripts = _media_parts(site_media, Path.cwd(), print_map=True, zoom=FORM_MAP_ZOOM)
+    map_body, _, photo, _, scripts = _media_parts(site_media, Path.cwd(), print_map=not screen, zoom=FORM_MAP_ZOOM)
+    if screen:
+        scripts = scripts.replace('<link rel="stylesheet"', '<link rel="stylesheet" media="print" onload="this.media=\'all\'"', 1)
     if 'id="map"' not in map_body:
-        map_body = _value(None)
+        map_body = _value("좌표 미확보" if screen else None)
     if not photo.startswith("<img"):
         photo = _value("사진 미첨부")
     before_photo = (len(floor_rows) + 1) // 2
-    map_cell = _part(f'<div class="media-frame">{map_body}</div>', 4, 2 + before_photo, css="media")
     official_rows = _official_prices(parcels)
     photo_spans = len(floor_rows) - before_photo + 4 + len(official_rows)
-    photo_cells = (_data(rows=photo_spans),
+    map_rows = 2 + before_photo + (photo_spans if screen else 0)
+    map_cell = _part(f'<div class="media-frame">{map_body}</div>', 4, map_rows, css="media")
+    photo_cells = () if screen else (_data(rows=photo_spans),
                    _part(f'<div class="media-frame">{photo}</div>', 3, photo_spans, css="media"))
 
     areas = (result or {}).get("areas") or {}
@@ -545,15 +578,19 @@ def _operating(data, result):
     ]
 
 
-def render_form(data, result=None, warnings=None, summary=None, address=None):
+def render_form(data, result=None, warnings=None, summary=None, address=None, *, screen=False):
     """Build an A4 client form from factual lookup data and optional analysis."""
     site, meta = data.get("site") or {}, data.get("meta") or {}
+    if screen:
+        meta = {**meta, "company": "HappyBD"}
+        data = {**data, "meta": meta}
+        summary = None
     address = address or site.get("address")
     parcels = [parcel for parcel in site.get("parcels") or [] if parcel] or [(data.get("references") or {}).get("land_parcel") or {}]
-    land_rows, land, land_source = _parcels(parcels, summary)
-    physical, scripts = _physical(data, parcels, land, land_source, result)
+    land_rows, land, land_source = _parcels(parcels, summary, screen=screen)
+    physical, scripts = _physical(data, parcels, land, land_source, result, screen=screen)
     rows = [
-        *_header(meta, address),
+        *_header(meta, address, screen=screen),
         _group("Ⅰ 토지 / 건물 현황 (등기부등본, 건축물대장 기준)", "Ⅰ 부동산 매입현황"),
         *land_rows, *physical,
     ]
@@ -561,12 +598,14 @@ def render_form(data, result=None, warnings=None, summary=None, address=None):
     if len(warnings or []) > 4:
         checks += f" · 외 {len(warnings) - 4}건"
     title = "프로젝트 타당성분석 자료표"
-    map_marker = ' data-print-map="1"' if scripts else ""
+    map_marker = ' data-print-map="1"' if scripts and not screen else ""
     density = " dense" if len(parcels) > 1 else ""
-    return (f'<!doctype html><html lang="ko"><meta charset="utf-8"><title>{title}</title><style>{CSS}</style>'
+    checks_html = "" if screen else f'<p class="checks">{_plain(checks or "검산 경고 없음")}</p>'
+    css = CSS + SCREEN_CSS if screen else CSS
+    return (f'<!doctype html><html lang="ko"><meta charset="utf-8"><title>{title}</title><style>{css}</style>'
             f'<body><main class="form{density}"{map_marker}><h1>{title}</h1><table class="sheet">{_columns(WIDTHS)}'
             f'<tbody>{"".join(rows)}</tbody>'
             f'<tbody class="finance-block">{"".join(_finance(data, result, land, land_source))}</tbody>'
             f'<tbody class="operations-block">{"".join(_operating(data, result))}</tbody>'
-            f'</table><p class="checks">{_plain(checks or "검산 경고 없음")}</p></main>'
+            f'</table>{checks_html}</main>{SCREEN_SCRIPT if screen else ""}'
             f'{scripts}</body></html>')

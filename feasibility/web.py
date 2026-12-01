@@ -12,9 +12,11 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 from uuid import uuid4
 
 from .autofill import autofill
+from .calc import calculate
 from .cli import generate
 from .model import load_property
-from .studio import STUDIO_PAGE, analyze
+from .render_form import render_form
+from .studio import STUDIO_PAGE, _finite, analyze
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_ROOT = ROOT / "data_raw" / "feasibility"
@@ -447,6 +449,14 @@ class ReviewHandler(BaseHTTPRequestHandler):
             except (OSError, ValueError):
                 return self._json(400, {"error": "같은 물건의 예시 안을 확인해 주세요."})
             return self._json(200, rows)
+        if path == "/api/form":
+            try:
+                result = calculate(load_property(data))
+                _finite(result)
+                page = render_form(data, result, screen=True).encode("utf-8")
+            except (ValueError, OverflowError, ZeroDivisionError, RecursionError, TypeError, KeyError, AttributeError):
+                return self._json(400, {"error": "자료표를 만들 수 없습니다. 물건 입력값을 확인해 주세요."})
+            return self._bytes(200, FILE_TYPES["html"], page)
         return self._json(200, analyze(data) if path == "/api/analyze" else _autofill_property(data))
 
     def do_POST(self):
@@ -457,8 +467,11 @@ class ReviewHandler(BaseHTTPRequestHandler):
             return self._json(403, {"error": "로컬 입력 화면에서 요청해 주세요."})
         try:
             request = urlsplit(self.path)
-            if request.path in ("/api/analyze", "/api/autofill", "/api/compare"):
-                return self._studio_post(request.path)
+            path = request.path
+            if self.server.base_path and path == self.server.base_path + "/api/form":
+                path = "/api/form"
+            if path in ("/api/analyze", "/api/form", "/api/autofill", "/api/compare"):
+                return self._studio_post(path)
             query = parse_qs(request.query, keep_blank_values=True, max_num_fields=10, errors="strict")
             address = query.get("address", [""])[0].strip()
             preset_name = query.get("preset", [""])[0]

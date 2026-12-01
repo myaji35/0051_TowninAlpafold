@@ -116,6 +116,11 @@ def test_studio_analysis_tabs_and_evaluation_dialog(server):
     ]
     for panel, _ in tabs:
         assert re.search(rf'<section id="{panel}"[^>]*role="tabpanel"', page)
+    business = page.split('<section id="business-panel"', 1)[1].split('<section id="trades-panel"', 1)[0]
+    assert re.search(r'<iframe id="business-form"[^>]*sandbox="allow-scripts" srcdoc=""', business)
+    assert business.index('id="summary-strip"') < business.index('id="business-form"')
+    assert business.index('id="business-form"') < business.index('id="comparison"') < business.index('id="warnings"')
+    assert "사업비 구성" not in business and "연 수익 구조" not in business
     assert re.search(r'<button[^>]*aria-haspopup="dialog"[^>]*>물건평가 의뢰 · 1건 30만원</button>', page)
     dialog = re.search(r'<dialog id="evaluation-dialog"[^>]*>(.*?)</dialog>', page, re.DOTALL)
     assert dialog is not None
@@ -170,21 +175,58 @@ def test_analyze_post(server):
     assert status == 200 and "error" in json.loads(body)
 
 
+@pytest.mark.parametrize("path", ["/api/form", "/feasibility/api/form"])
+def test_form_renders_screen_sheet_with_personal_fields_blank(server, path, tmp_path):
+    data = _preset(HOTEL)
+    data["meta"].update(author="private-author", contact="010-1234-5678",
+                        company="private-company", client="private-client")
+    data["references"] = {"registry": {"summary": {
+        "current_owner": ["private-owner"],
+        "live_mortgages": [{"creditor": "private-creditor", "max_claim": 987_654_321}],
+    }}}
+    photo = tmp_path / "private.png"
+    photo.write_bytes(b"private-photo")
+    data["site"]["photo"] = str(photo)
+    status, body = _post(server, path, data)
+    assert status == 200
+    for label in ("프로젝트 타당성분석 자료표", "토지 / 건물 현황", "부동산 매입현황",
+                  "사업비", "자금조달", "예상 운영손익", "예상 매각손익", "ARR", "ADR", "OCC"):
+        assert label in body
+    assert 'id="map"' in body
+    assert 'class="got"' in body and 'class="not-got"' in body
+    assert "303.0 억원" in body
+    assert body.count("HappyBD") == 3
+    assert '<th>TEL</th><td colspan="2"></td>' in body
+    for label in ("소유자", "저당권"):
+        assert f'<th>{label}</th><td colspan="7"></td>' in body
+    for private in ("private-", "010-1234-5678", "data:image/png;base64,"):
+        assert private not in body
+
+
+def test_form_uses_current_purchase_price(server):
+    data = _preset(HOTEL)
+    data["acquisition"]["price"] = 25_000_000_000
+    status, body = _post(server, "/api/form", data)
+    assert status == 200 and "250 억원" in body
+    assert _post(server, "/api/form", {})[0] == 400
+
+
 @pytest.mark.parametrize("headers", [
     {"Origin": "https://example.invalid"},
     {"Sec-Fetch-Site": "cross-site"},
     {"Host": "example.invalid"},
 ])
-@pytest.mark.parametrize("path", ["/api/analyze", "/api/autofill"])
+@pytest.mark.parametrize("path", ["/api/analyze", "/api/autofill", "/api/form"])
 def test_studio_post_security(server, path, headers):
     assert _post(server, path, {}, headers)[0] == 403
 
 
-def test_studio_post_body_limit_and_json_validation(server):
-    status, body = _request(server, "POST", "/api/analyze", b"", {"Content-Length": str(1024 * 1024 + 1)})
+@pytest.mark.parametrize("path", ["/api/analyze", "/api/form"])
+def test_studio_post_body_limit_and_json_validation(server, path):
+    status, body = _request(server, "POST", path, b"", {"Content-Length": str(1024 * 1024 + 1)})
     assert status == 400 and "1MB" in json.loads(body)["error"]
-    assert _request(server, "POST", "/api/analyze", b"{bad")[0] == 400
-    assert _post(server, "/api/analyze", [])[0] == 400
+    assert _request(server, "POST", path, b"{bad")[0] == 400
+    assert _post(server, path, [])[0] == 400
 
 
 def test_autofill_preserves_sources_and_handles_failures(server, monkeypatch):

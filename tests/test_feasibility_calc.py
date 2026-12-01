@@ -34,7 +34,7 @@ def test_yeoksam_hotel():
     assert result["areas"]["floor_rooms"] == 85
     assert result["areas"]["total_m2"] == 3073
     html = render_html(prop, result)
-    for marker in ("303", "37.5", "62.5", "238,000", "C1", "C6", "좌표 미확보", "미반영",
+    for marker in ("303", "37.5", "62.5", "238,000", "C1", "C6", "지도 불러오는 중", "미반영",
                    "총액 차익", "매각비용·세금 미입력(순액 미산출)", "대출 상환 후 자기자본 회수액"):
         assert marker in html
 

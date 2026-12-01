@@ -146,8 +146,6 @@ STUDIO_PAGE = r"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="studio-base" content="<!--BASE-->">
 <title>HappyBD · 부동산 물건 타당성 분석</title>
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <style>
 :root{--ink:#172d3a;--muted:#586e7a;--accent:#176474;--line:#d7e4e8;--surface:#fff;--canvas:#edf4f6;--soft:#e6f2f3;--radius:.65rem}
 *{box-sizing:border-box}
@@ -176,6 +174,7 @@ dialog form{text-align:right}
 .review-table caption{text-align:left;font-weight:650;padding-block:.25rem}
 .review-table th,.review-table td{vertical-align:top}
 #lodging-review td{text-align:left}
+#lodging-review tr > :first-child{min-width:7em;white-space:nowrap}
 #lodging-inputs{margin:0}
 #lodging-inputs dt{font-weight:650}
 #lodging-inputs dd{margin:0 0 .3rem}
@@ -207,13 +206,14 @@ legend{padding:0 .25rem;font-weight:750}
 .public{font-weight:750;color:var(--ink)}
 .status{min-height:1.35em;overflow-wrap:anywhere}
 .status[data-error=true]{color:#a02a27}
-.cards,.tables{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.65rem}
-.card,.block{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:.8rem}
-.card{display:grid;gap:.25rem}
-.card:first-child{border-top:3px solid var(--accent)}
-.card .value{font-size:1.26rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-#map,#map-note{height:14rem;border-radius:.45rem;background:var(--soft)}
-#map-note{display:grid;place-items:center;text-align:center}
+.block,.summary-strip{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+.block{padding:.8rem}
+.summary-strip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:0;font-size:.78rem}
+.summary-strip > div{display:grid;align-content:space-between;gap:.18rem;padding:.35rem;overflow-wrap:anywhere}
+.summary-strip > div + div{border-inline-start:1px solid var(--line)}
+.summary-strip dt{font-weight:600}
+.summary-strip dd{margin:0;font-variant-numeric:tabular-nums}
+#business-form{display:block;width:100%;height:12rem;border:0;background:var(--surface)}
 .comparison-scroll{overflow-x:auto}
 .comparison-scroll td{white-space:nowrap}
 table{width:100%;border-collapse:collapse;margin-top:.35rem;font-variant-numeric:tabular-nums}
@@ -281,17 +281,8 @@ ul{padding:0;margin:0;list-style:none}
       <div><button id="example">예시 물건 불러오기</button></div>
     </section>
     <div id="business-results" class="flow" hidden>
-      <p id="business-state" class="muted"></p>
-      <div class="cards" id="cards"></div>
-      <section class="block flow"><h3>물건 위치</h3>
-        <div id="map" aria-label="물건 위치 지도" hidden></div><p id="map-note" class="muted">위치 미확보</p>
-        <table aria-label="토지 및 건물 정보"><tbody id="facts"></tbody></table>
-        <p class="muted"><strong class="public">공공데이터</strong> · 가정·수기값 및 이를 포함한 계산값</p>
-      </section>
-      <div class="tables">
-        <section class="block"><h3>사업비 구성</h3><table aria-label="사업비 구성"><tbody id="costs"></tbody></table></section>
-        <section class="block"><h3>연 수익 구조</h3><table aria-label="연 수익 구조"><tbody id="annual"></tbody></table></section>
-      </div>
+      <dl class="summary-strip" id="summary-strip" aria-label="사업성 요약" hidden></dl>
+      <iframe id="business-form" title="프로젝트 타당성분석 자료표" sandbox="allow-scripts" srcdoc="" hidden></iframe>
       <section id="comparison" class="block flow" hidden>
         <h3>안 비교</h3>
         <p id="comparison-status" class="muted" role="status"></p>
@@ -377,6 +368,36 @@ async function request(path, options) {
 function post(path, data) {
   return request(path, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)});
 }
+async function requestForm(body) {
+  const response = await fetch(base + "/api/form", {
+    method:"POST", headers:{"Content-Type":"application/json"}, body
+  });
+  if (!response.ok) throw new Error((await response.json()).error || "자료표를 만들 수 없습니다.");
+  return response.text();
+}
+let formFrame = $("business-form");
+let pendingForm = "";
+function showForm() {
+  if (!pendingForm || $("business-panel").hidden) return;
+  const nextFrame = formFrame.cloneNode(false);
+  nextFrame.hidden = false;
+  nextFrame.srcdoc = pendingForm;
+  pendingForm = "";
+  formFrame.replaceWith(nextFrame);
+  formFrame = nextFrame;
+}
+function clearForm() {
+  pendingForm = "";
+  formFrame.hidden = true;
+  formFrame.srcdoc = "";
+}
+window.addEventListener("message", event => {
+  const height = event.data?.height;
+  if (event.source === formFrame.contentWindow && event.origin === "null"
+      && event.data?.type === "feasibility-form-size" && Number.isSafeInteger(height) && height > 0) {
+    formFrame.style.height = height + "px";
+  }
+});
 function reportError(id, error) {
   status(id, error instanceof TypeError || error instanceof SyntaxError
     ? "서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요." : error.message, true);
@@ -507,12 +528,22 @@ function schedule() {
   status("analysis-status", "계산 중…");
   timer = setTimeout(async () => {
     try {
-      const analysis = await post("/api/analyze", property);
+      const [analysis, form] = await Promise.allSettled([
+        post("/api/analyze", property), requestForm(JSON.stringify(property))
+      ]);
       if (version !== revision) return;
-      result = analysis;
+      if (analysis.status === "rejected") throw analysis.reason;
+      result = analysis.value;
       renderAnalysis(result);
-      status("analysis-status", "");
       updateDerivedControls();
+      if (form.status === "fulfilled") {
+        pendingForm = form.value;
+        showForm();
+        status("analysis-status", "");
+      } else {
+        clearForm();
+        reportError("analysis-status", form.reason);
+      }
     } catch (error) {
       if (version !== revision) return;
       result = null;
@@ -720,11 +751,6 @@ function renderVariables() {
   numeric(disposition, "세율 (%)", plan.tax_rate, value => plan.tax_rate = value, rateInput);
 }
 
-const costLabels = {
-  purchase:"매입가", acquisition_tax:"취득세", other:"기타 매입비", construction:"공사비",
-  design:"설계비", supervision:"감리비", contingency:"예비비", total:"총사업비"
-};
-const annualLabels = {revenue:"매출", expense:"운영비", before_interest:"이자 전 수익", interest:"이자", net:"순수익"};
 const yieldLabels = {
   before_interest_on_cost_pct:"이자 전 / 사업비",
   after_interest_on_cost_pct:"이자 후 / 사업비",
@@ -755,65 +781,6 @@ function fillTable(id, rows) {
   }));
 }
 
-let map, marker, mapCoordinates, mapLoaded = false, mapFailed = false;
-function showMap(location) {
-  const {latitude, longitude} = location || {};
-  const hasLocation = latitude != null && longitude != null;
-  const show = visible => {
-    $("map").hidden = !visible;
-    $("map-note").hidden = visible;
-  };
-  $("map-note").textContent = hasLocation
-    ? `지도 로딩 실패 · 위도 ${latitude}, 경도 ${longitude}` : "위치 미확보";
-  if (!hasLocation || !window.maplibregl) {
-    show(false);
-    mapCoordinates = null;
-    return;
-  }
-  const center = [longitude, latitude];
-  const coordinates = center.join(",");
-  show(!mapFailed);
-  try {
-    if (!map) {
-      show(true);
-      const instance = new window.maplibregl.Map({
-        container:"map", style:"https://tiles.openfreemap.org/styles/liberty", center, zoom:15,
-        locale:{"Map.Title":"물건 위치 지도", "AttributionControl.ToggleAttribution":"지도 출처 표시"}
-      });
-      try {
-        marker = new window.maplibregl.Marker({color:"#176474"}).setLngLat(center).addTo(instance);
-      } catch (error) {
-        instance.remove();
-        throw error;
-      }
-      map = instance;
-      mapFailed = false;
-      map.on("load", () => {
-        mapLoaded = true;
-        mapFailed = false;
-        if (mapCoordinates != null) {
-          show(true);
-          map.resize();
-        }
-      });
-      map.on("error", () => {
-        if (!mapLoaded && !map.isStyleLoaded()) {
-          mapFailed = true;
-          if (mapCoordinates != null) show(false);
-        }
-      });
-    } else if (coordinates !== mapCoordinates) {
-      map.jumpTo({center, zoom:15});
-      marker.setLngLat(center);
-    }
-    if (!mapFailed) map.resize();
-    mapCoordinates = coordinates;
-  } catch {
-    mapCoordinates = null;
-    show(false);
-  }
-}
-
 let activeTab = tabs[0];
 function showActivePanel() {
   const empty = !$("address").value.trim() && !property.site.parcels.length;
@@ -831,9 +798,7 @@ function showActivePanel() {
 function activateTab(tab) {
   activeTab = tab;
   showActivePanel();
-  if (tab.id === "business-tab" && !$("business-results").hidden) {
-    showMap(result?.location ?? property.site);
-  }
+  showForm();
 }
 tabs.forEach((tab, index) => {
   tab.addEventListener("click", () => activateTab(tab));
@@ -1005,28 +970,20 @@ function warningItem(warning) {
 function renderAnalysis(data) {
   const sale = data?.exit;
   const net = sale?.net_profit != null;
-  const cards = [
+  const summary = [
     ["총사업비", amount(data?.costs.total)],
     ["연 순수익 (이자 후)", amount(data?.annual.net)],
     ...Object.entries(yieldLabels).map(([key,label]) => ["수익률 · " + label, percent(data?.yields[key])]),
     [net ? "순 매각차익" : "매각차익 (비용·세금 전)", amount(net ? sale.net_profit : sale?.gross_profit)]
   ];
-  $("cards").replaceChildren(...cards.map(([label,value]) => {
-    const card = node("div", null, "card");
-    card.append(node("h3", label), node("p", value, "value assumed"));
-    return card;
+  const strip = $("summary-strip");
+  strip.hidden = !data;
+  strip.replaceChildren(...summary.map(([label, value]) => {
+    const item = node("div");
+    item.append(node("dt", label), node("dd", value, "assumed"));
+    return item;
   }));
-  fillTable("costs", Object.entries(costLabels).map(([key,label]) => [label,amount(data?.costs[key])]));
-  fillTable("annual", Object.entries(annualLabels).map(([key,label]) => [label,amount(data?.annual[key])]));
-  const facts = data?.facts;
-  fillTable("facts", [["토지 면적", "land_area"], ["건물 연면적", "building_area"], ["용도지역", "zoning"]]
-    .map(([label,key]) => {
-      const fact = facts?.[key];
-      const value = fact?.value;
-      return [label, value == null ? "미확인" : typeof value === "number" ? num(value) + "㎡" : value, fact?.public];
-    }));
-  showMap(data?.location ?? property.site);
-  $("business-state").textContent = data ? "입력값과 확보한 자료를 바탕으로 계산한 결과입니다." : "사업성 계산값 미산출";
+  if (!data) clearForm();
   renderTrade(data?.trade_comparison);
   renderDistrict(data?.district);
   renderPermitting(data);
@@ -1195,7 +1152,6 @@ $("pdf").onclick = async () => {
     if (version === pdfVersion) $("pdf").disabled = false;
   }
 };
-window.addEventListener("load", () => showMap(property.site), {once:true});
 install(blankProperty());
 showSaved();
 </script>
