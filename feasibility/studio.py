@@ -608,6 +608,15 @@ function applyConstructionDefaults(data, put, manualArea = false, convertHold = 
     put("construction.area_m2", null);
   }
 }
+function applyExitDefaults(data, put, manualMethod) {
+  const ledger = data.references.ledger_estimates;
+  const hold = data.meta.scheme === "hold";
+  const price = data.references.assumption_sources["acquisition.price"] === ledger.source
+    ? data.acquisition.price : ledger.values["acquisition.price"];
+  if (!manualMethod) put("exit.method", hold ? (price == null ? null : "price") : "cap_rate");
+  if (data.exit.method === "price") put("exit.price", manualMethod ? data.exit.price : price);
+  if (data.exit.method === "cap_rate") put("exit.cap_rate", ledger.values["exit.cap_rate"]);
+}
 function applyLedgerDefaults(data, previous, preserve, sameAddress) {
   const ledger = data.references?.ledger_estimates;
   if (!ledger) return data;
@@ -664,9 +673,9 @@ function applyLedgerDefaults(data, previous, preserve, sameAddress) {
     }
   }
   data.exit = preserve && previous.exit ? {...previous.exit} : {};
-  for (const field of ["method", "cap_rate", "cost_rate"]) {
-    put("exit." + field, ledger.values["exit." + field]);
-  }
+  if (keep("exit.method")) put("exit.method");
+  applyExitDefaults(data, put, keep("exit.method"));
+  put("exit.cost_rate", ledger.values["exit.cost_rate"]);
   for (const [path, provenance] of Object.entries(previousSources)) {
     const loanInput = keepFinancing && (path.startsWith("financing.") || path.startsWith("references.loan_ratios."));
     const retainedManual = preserve && provenance === "수기";
@@ -1211,6 +1220,19 @@ function renderVariables() {
     numeric(operations, "임대 면적 (㎡)", area, value => revenue.area_m2 = value, {...areaInput, path:"operation.revenue.area_m2"});
     numeric(operations, "평당 월임대료 (만원)", revenue.monthly_rent_per_pyeong ?? 0,
       value => revenue.monthly_rent_per_pyeong = value, {...moneyInput, path:"operation.revenue.monthly_rent_per_pyeong"});
+    const rentBasis = ledger?.rent_basis;
+    if (rentBasis) {
+      const note = node("p", "산정 근거 · 자산유형 기본 " + num(rentBasis.asset_rents[property.meta.asset_type] / 1e4) +
+        "만원과 추정 매입가 × 목표 표면수익률 " + percent(rentBasis.target_yield * 100) +
+        " ÷ 12 ÷ 추정 임대면적(평)으로 산정한 " + num(rentBasis.target_rent / 1e4) +
+        "만원 중 큰 값", "muted");
+      const updateBasis = () => {
+        note.hidden = property.references.assumption_sources["operation.revenue.monthly_rent_per_pyeong"] !== "추정";
+      };
+      operations.append(note);
+      derivedControls.push(updateBasis);
+      updateBasis();
+    }
     numeric(operations, "공실률 (%)", revenue.vacancy ?? 0, value => revenue.vacancy = value, {...rateInput, path:"operation.revenue.vacancy"});
     numeric(operations, "월 관리비 수입 (만원)", revenue.monthly_management_income ?? 0,
       value => revenue.monthly_management_income = value, moneyInput);
@@ -1237,7 +1259,7 @@ function renderVariables() {
         }
       }
       if (method && property.exit[method] == null) {
-        const cap = ledger?.values["exit.cap_rate"];
+        const cap = property.meta.scheme === "hold" ? ledger?.hold_reference_cap_rate : ledger?.values["exit.cap_rate"];
         setAssumption(property, "exit." + method, method === "cap_rate" ? cap ?? .05 : 0,
           method === "cap_rate" && cap ? "추정" : "수기");
       }
@@ -1252,12 +1274,33 @@ function renderVariables() {
     numeric(disposition, "매각 평당가 (만원)", plan.price_per_pyeong, value => plan.price_per_pyeong = value, moneyInput);
     select(disposition, "평당가 기준", [["land","토지"],["building","건물"]], plan.basis, value => plan.basis = value);
   } else if (plan.method === "price") {
-    numeric(disposition, "매각가 (만원)", plan.price, value => plan.price = value, {...moneyInput, extent:100000});
+    numeric(disposition, "매각가 (만원)", plan.price, value => plan.price = value, {...moneyInput, extent:100000, path:"exit.price"});
+    if (property.meta.scheme === "hold" && methodSource === "추정") {
+      const basisNote = node("p", "산정 근거 · 시세 유지 가정", "muted");
+      const updateBasis = () => {
+        basisNote.hidden = property.references.assumption_sources["exit.price"] !== "추정";
+      };
+      disposition.append(basisNote);
+      derivedControls.push(updateBasis);
+      updateBasis();
+    }
   } else {
     numeric(disposition, "환원율 (%)", plan.cap_rate, value => plan.cap_rate = value, {...rateInput, min:.01, path:"exit.cap_rate"});
   }
   numeric(disposition, "매각비용률 (%)", plan.cost_rate, value => plan.cost_rate = value, {...rateInput, path:"exit.cost_rate"});
   numeric(disposition, "세율 (%)", plan.tax_rate, value => plan.tax_rate = value, rateInput);
+  if (property.meta.scheme === "hold" && plan.method !== "cap_rate" && ledger) {
+    const note = node("p", "", "muted");
+    const rate = ledger.hold_reference_cap_rate ?? .055;
+    const updateReference = () => {
+      const noi = result?.annual?.before_interest;
+      note.textContent = "참고: 임대수익 환원가 " + (noi > 0 ? num(noi / rate / 1e8) + "억" : "미산출") +
+        " (환원율 " + percent(rate * 100) + ")";
+    };
+    disposition.append(note);
+    derivedControls.push(updateReference);
+    updateReference();
+  }
 }
 
 const yieldLabels = {
@@ -1700,6 +1743,10 @@ function updateConstructionDefaults(convertHold = true) {
   };
   applyConstructionDefaults(property, put, sources["construction.area_m2"] === "수기" ||
     property.construction.area_pyeong != null, convertHold);
+  if (ledger.values && (sources["exit.method"] === ledger.source || !property.exit?.method)) {
+    property.exit ??= {};
+    applyExitDefaults(property, put, false);
+  }
 }
 function setScheme(scheme) {
   setAssumption(property, "meta.scheme", scheme, "수기");

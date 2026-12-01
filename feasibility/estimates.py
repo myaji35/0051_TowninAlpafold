@@ -7,6 +7,8 @@ PRICE_MULTIPLIER = 1.6
 CONSTRUCTION_COST = 9_000_000
 REMODEL_COST = 3_500_000
 HOTEL_CONVERSION_BASIS = "용도변경 가정: 지상 연면적×0.65÷30㎡"
+HOLD_REFERENCE_CAP_RATE = .055
+TARGET_GROSS_YIELD = .035
 RENT = {"office": 80_000, "retail": 120_000, "residential": 60_000, "other": 80_000}
 
 
@@ -43,11 +45,13 @@ def purchase_basis(site, reference):
 def ledger_estimates(site, building, reference):
     """Return suggestions separately so public and explicitly supplied values retain their provenance."""
     basis = purchase_basis(site, reference)
+    address = site.get("parcel_address") or site["address"]
+    code = property_trade_code(site.get("lawd_cd"), site.get("pnu"), address)
     values = {
         "financing.tranches.0.ratio": .6,
         "financing.tranches.0.interest_rate": .045,
         "exit.method": "cap_rate",
-        "exit.cap_rate": .055,
+        "exit.cap_rate": .045 if code and str(code).startswith("11") else .055,
         "exit.cost_rate": .02,
     }
     if building.get("approval_date"):
@@ -56,11 +60,15 @@ def ledger_estimates(site, building, reference):
         values["acquisition.price"] = basis["trade_price"]
     elif basis:
         values["acquisition.price"] = round(basis["official_total"] * basis["multiplier"])
+    if values.get("meta.scheme") == "hold":
+        values["exit.method"] = "price" if "acquisition.price" in values else None
+        if "acquisition.price" in values:
+            values["exit.price"] = values["acquisition.price"]
     floors = building["floors"]
     lodging_floors = [floor for floor in floors if "숙박" in (floor.get("use") or "")]
-    lease_area = sum(floor["area_m2"] for floor in floors)
+    lease_area = sum(floor["area_m2"] for floor in floors) * .7
     operations = {
-        asset: {"area_m2": lease_area * .7, "monthly_rent_per_pyeong": rent,
+        asset: {"area_m2": lease_area, "monthly_rent_per_pyeong": rent,
                 "vacancy": .1, "expense_rate": .15}
         for asset, rent in RENT.items()
     }
@@ -68,6 +76,13 @@ def ledger_estimates(site, building, reference):
     result = {"source": "추정", "values": values, "purchase_basis": basis,
               "asset_type": asset_type_for_use(building.get("main_use")),
               "construction_cost": CONSTRUCTION_COST, "operations": operations}
+    result["hold_reference_cap_rate"] = HOLD_REFERENCE_CAP_RATE
+    if "trade_price" in basis and lease_area > 0:
+        target_rent = basis["trade_price"] * TARGET_GROSS_YIELD / 12 / (lease_area / M2_PER_PYEONG)
+        result["rent_basis"] = {"target_yield": TARGET_GROSS_YIELD, "target_rent": target_rent,
+                                "asset_rents": RENT}
+        for asset, rent in RENT.items():
+            operations[asset]["monthly_rent_per_pyeong"] = max(rent, target_rent)
     if lodging_floors:
         operations["hotel"]["rooms"] = int(sum(floor["area_m2"] for floor in lodging_floors) / 30)
     else:
