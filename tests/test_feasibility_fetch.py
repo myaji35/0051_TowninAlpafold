@@ -84,6 +84,27 @@ def test_keys_are_optional_and_dotenv_matches_script(sandbox, monkeypatch):
     assert fetch.load_api_key("VWORLD_API_KEY") == "env-fake"
 
 
+@pytest.mark.parametrize("configured_domain, expected_domain", [
+    (None, "towninalpafold.158.247.235.31.nip.io"),
+    ("override.example.invalid", "override.example.invalid"),
+])
+def test_vworld_requests_include_domain(fake_api, monkeypatch, configured_domain, expected_domain):
+    if configured_domain is None:
+        monkeypatch.delenv("VWORLD_DOMAIN", raising=False)
+    else:
+        monkeypatch.setenv("VWORLD_DOMAIN", configured_domain)
+
+    fetch.resolve_address(ADDRESS)
+    fetch.land_characteristics(PNU)
+    fetch.land_use(PNU)
+
+    assert [(endpoint, query["domain"]) for endpoint, query in fake_api] == [
+        ("address", [expected_domain]),
+        ("getLandCharacteristics", [expected_domain]),
+        ("getLandUseAttr", [expected_domain]),
+    ]
+
+
 def test_vworld_profiles_merge_in_pnu_cache(fake_api):
     resolved = fetch.resolve_address(ADDRESS)
     assert (resolved["lot"], resolved["pnu"], resolved["lawd_cd"], resolved["x"], resolved["y"]) == (

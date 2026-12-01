@@ -149,7 +149,8 @@ def _request(endpoint, **params):
 
 
 def _vworld(path, key, **params):
-    return json.loads(_request(f"{VWORLD}/{path}", key=key, format="json", **params))
+    domain = os.environ.get("VWORLD_DOMAIN", "towninalpafold.158.247.235.31.nip.io")
+    return json.loads(_request(f"{VWORLD}/{path}", key=key, format="json", domain=domain, **params))
 
 
 def _number(value):
