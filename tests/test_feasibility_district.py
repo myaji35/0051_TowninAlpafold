@@ -81,3 +81,16 @@ def test_missing_store_data_suggests_legal_dong_from_pnu_or_address(tmp_path):
     assert result == {"status": "uncollected", "message": "이 지역 상가 자료 미수집",
                       "collection_codes": ["1111010100"], "radii": []}
     assert sources.summarize(LAT, LON, address="서울특별시 종로구 청운동 2-3") == result
+
+
+def test_lodging_uses_only_corrected_large_and_medium_categories(tmp_path):
+    misclassified = _store("농심코코이찌방야역삼GFC점", 50, "숙박", "일반 숙박")
+    misclassified["bizesId"] = "MA0106202504A0132374"
+    lodging_name_only = _store("호텔 구내식당", 60, "", "한식", **{"bldNm": "호텔", "indsSclsNm": "숙박"})
+    restaurant = _store("농심코코이찌방야역삼GFC점", 70, "음식", "일식")
+    lodging = _store("시설", 100, "", "기타 숙박")
+    _write(tmp_path / "stores.json", [misclassified, lodging_name_only, restaurant, lodging])
+    nearby = district.DistrictData(tmp_path).summarize(LAT, LON)["radii"][0]
+    assert nearby["lodging_count"] == 1
+    assert nearby["nearest_lodging"] == [{"name": "시설", "distance_m": 100}]
+    assert nearby["food_share_pct"] == 50

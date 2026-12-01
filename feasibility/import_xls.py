@@ -354,6 +354,24 @@ def import_sheet(sheet):
     return f"mz_{key}_{SCENARIO_SLUGS.get(scenario, _slug(scenario))}.json", data
 
 
+class XlrdUnavailable(ImportError):
+    pass
+
+
+def import_workbook(body):
+    """Read uploaded bytes in memory using the same public columns as the CLI."""
+    try:
+        import xlrd
+    except ImportError as error:
+        raise XlrdUnavailable from error
+
+    with xlrd.open_workbook(file_contents=body, on_demand=True, formatting_info=True) as book:
+        properties = [import_sheet(sheet)[1] for sheet in book.sheets()]
+    if not properties:
+        raise ValueError("자료표 시트 없음")
+    return properties
+
+
 def main():
     parser = argparse.ArgumentParser(description="MZ 타당성분석 자료표를 물건 JSON으로 변환합니다.")
     parser.add_argument("files", nargs="+", type=Path)

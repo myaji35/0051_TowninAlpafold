@@ -101,3 +101,5 @@ npm run verify:responsive # 1480/1920/2560 반응형
 ## 버전
 
 `0.7.0` (v0.7 알파)
+
+HappyBD /studio에서 자료표 엑셀(.xls) 업로드를 사용하려면 서버 Python 환경에 `xlrd`를 설치합니다.

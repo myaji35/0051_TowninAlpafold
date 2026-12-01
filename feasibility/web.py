@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 from uuid import uuid4
 
+from . import import_xls
 from .autofill import autofill
 from .calc import calculate
 from .cli import generate
@@ -22,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA_ROOT = ROOT / "data_raw" / "feasibility"
 PRESETS_DIR = Path(__file__).resolve().parent / "presets"
 MAX_PDF_BYTES = 20 * 1024 * 1024
+MAX_XLS_BYTES = 20 * 1024 * 1024
 MAX_JSON_BYTES = 1024 * 1024
 FILE_TYPES = {"html": "text/html; charset=utf-8", "pdf": "application/pdf", "json": "application/json; charset=utf-8"}
 OUTPUT_FILES = {f"{report}.{ext}" for report in ("review", "feasibility") for ext in FILE_TYPES} | {"form.html", "form.pdf"}
@@ -459,6 +461,24 @@ class ReviewHandler(BaseHTTPRequestHandler):
             return self._bytes(200, FILE_TYPES["html"], page)
         return self._json(200, analyze(data) if path == "/api/analyze" else _autofill_property(data))
 
+    def _import_xls_post(self):
+        lengths = self.headers.get_all("Content-Length", [])
+        if (self.headers.get("Transfer-Encoding") or len(lengths) != 1
+                or not re.fullmatch(r"[0-9]{1,8}", lengths[0]) or int(lengths[0]) > MAX_XLS_BYTES):
+            return self._json(400, {"error": "자료표 엑셀은 20MB 이하여야 합니다."})
+        length = int(lengths[0])
+        body = self.rfile.read(length)
+        if len(body) != length or not body.startswith(bytes.fromhex("D0CF11E0")):
+            return self._json(400, {"error": "올바른 자료표 엑셀(.xls)을 선택해 주세요."})
+        try:
+            data = import_xls.import_workbook(body)
+            return self._json(200, data)
+        except import_xls.XlrdUnavailable:
+            return self._json(501, {"error": "서버에 xlrd 가 설치되지 않았습니다"})
+        except Exception:
+            # Parser errors can include spreadsheet content. Return a fixed message.
+            return self._json(400, {"error": "엑셀 자료표를 읽을 수 없습니다. 시트와 자료표 양식을 확인해 주세요."})
+
     def do_POST(self):
         origin = self.headers.get("Origin")
         allowed_origins = (f'http://{self.headers.get("Host", "")}', self.server.public_origin)
@@ -468,8 +488,12 @@ class ReviewHandler(BaseHTTPRequestHandler):
         try:
             request = urlsplit(self.path)
             path = request.path
-            if self.server.base_path and path == self.server.base_path + "/api/form":
-                path = "/api/form"
+            if self.server.base_path and path in (
+                self.server.base_path + "/api/form", self.server.base_path + "/api/import-xls"
+            ):
+                path = path[len(self.server.base_path):]
+            if path == "/api/import-xls":
+                return self._import_xls_post()
             if path in ("/api/analyze", "/api/form", "/api/autofill", "/api/compare"):
                 return self._studio_post(path)
             query = parse_qs(request.query, keep_blank_values=True, max_num_fields=10, errors="strict")

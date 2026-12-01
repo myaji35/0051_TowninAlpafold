@@ -15,6 +15,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -477,6 +478,70 @@ def building_register(pnu, *, refresh=False):
                       section="title")
 
 
+@lru_cache(maxsize=1)
+def _sigungu_codes():
+    # 시군구와 시도는 법정동 인구 순위 자료의 stdgCd, ctpvNm, sggNm에서 추출했습니다.
+    table = Path(__file__).with_name("sigungu_codes.tsv")
+    return [line.split("\t") for line in table.read_text(encoding="utf-8").splitlines()]
+
+
+_PROVINCE_ALIASES = {
+    "서울": "서울특별시", "서울시": "서울특별시",
+    "강원": "강원특별자치도", "강원도": "강원특별자치도",
+    "전북": "전북특별자치도", "전북도": "전북특별자치도",
+    "전라북": "전북특별자치도", "전라북도": "전북특별자치도",
+    "제주": "제주특별자치도", "제주도": "제주특별자치도",
+    "세종": "세종특별자치시", "세종시": "세종특별자치시",
+    **{alias: city + "광역시" for city in ("부산", "대구", "인천", "광주", "대전", "울산")
+       for alias in (city, city + "시")},
+    **{name: name + "도" for name in ("경기", "충청북", "충청남", "전라남", "경상북", "경상남")},
+    **{alias: province for short, province in (
+        ("충북", "충청북도"), ("충남", "충청남도"), ("전남", "전라남도"),
+        ("경북", "경상북도"), ("경남", "경상남도"),
+    ) for alias in (short, short + "도")},
+}
+
+
+def property_trade_code(lawd_cd, pnu, address):
+    for value, pattern in ((lawd_cd, r"[0-9]{5}(?:[0-9]{5})?"), (pnu, r"[0-9]{19}")):
+        if re.fullmatch(pattern, str(value or "")):
+            return str(value)[:5]
+
+    words = (address or "").replace(",", " ").split()
+    region = _PROVINCE_ALIASES.get(words[0], words[0]) if words else ""
+    # 세종은 별도 시군구 명칭 없이 주소에 시도만 표기합니다.
+    if region == "세종특별자치시":
+        return "36110"
+    matches = []
+    for code, province, district in _sigungu_codes():
+        parts = district.split()
+        if not parts:
+            continue
+        for i, word in enumerate(words):
+            if word != parts[-1]:
+                continue
+            full_name = words[max(0, i + 1 - len(parts)):i + 1] == parts
+            matches.append(((province == region, len(parts) if full_name else 0), code))
+    if matches:
+        best = max(score for score, _ in matches)
+        codes = {code for score, code in matches if score == best}
+        if len(codes) == 1:
+            return codes.pop()
+    return None
+
+
+def _trade_scope(lawd_cd, months, district_name=None):
+    return _hash(f"{lawd_cd}|{district_name or ''}"), f"trades:{months}"
+
+
+def cached_trade_prices(lawd_cd, months=12):
+    identifier, operation = _trade_scope(lawd_cd, months)
+    cached = _read_cache(CACHE_DIR / f"{identifier}.json").get(operation)
+    if isinstance(cached, dict) and cached.get("status") == "ok" and isinstance(cached.get("trades"), list):
+        return cached
+    return None
+
+
 def trade_prices(lawd_cd, months=12, *, district_name=None, refresh=False):
     """Query a district code or filter city-wide results to a named legal dong."""
     today = datetime.now(KST).date()
@@ -519,6 +584,6 @@ def trade_prices(lawd_cd, months=12, *, district_name=None, refresh=False):
             raise LookupError("실거래 조회에 법정동 명칭 필요")
         return {"trades": sorted(trades, key=lambda row: row["date"], reverse=True)}
 
-    scope = f"{lawd_cd}|{district_name or ''}"
-    return _lookup(_hash(scope), f"trades:{months}", "국토교통부 상업업무용 실거래가",
+    identifier, operation = _trade_scope(lawd_cd, months, district_name)
+    return _lookup(identifier, operation, "국토교통부 상업업무용 실거래가",
                    "DATA_GO_KR_KEY", fetch, refresh)

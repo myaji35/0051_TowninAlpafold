@@ -311,3 +311,242 @@ def test_analyze_integrates_district_and_non_lodging_conversion(tmp_path, monkey
     assert "업무시설" in review["current_uses"]
     assert "용도변경 허가" in review["rows"][0]["procedures"]
     assert {"학교 교육환경보호구역", "주차 설치 기준", "소방 및 피난 기준"} == set(review["site_checks"])
+
+
+def test_import_xls_upload(server, monkeypatch):
+    body = bytes.fromhex("D0CF11E0") + b"workbook"
+    sheets = [_preset(OFFICE), _preset(HOTEL)]
+    calls = []
+
+    def read_workbook(contents):
+        calls.append(contents)
+        return sheets
+
+    monkeypatch.setattr(web.import_xls, "import_workbook", read_workbook)
+    path = "/feasibility/api/import-xls"
+    assert _request(server, "POST", path, b"not xls")[0] == 400
+    assert _request(server, "POST", path, body, {"Content-Length": str(web.MAX_XLS_BYTES + 1)})[0] == 400
+    assert _request(server, "POST", path, body, {"Content-Length": str(len(body) + 1)})[0] == 400
+    assert _request(server, "POST", path, body, {"Origin": "https://example.org"})[0] == 403
+    assert not calls
+    status, response = _request(server, "POST", path, body)
+    assert status == 200 and json.loads(response) == sheets
+    assert calls == [body]
+
+
+def test_import_xls_without_xlrd(server, monkeypatch):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "xlrd", None)
+    status, body = _request(server, "POST", "/api/import-xls", bytes.fromhex("D0CF11E0"))
+    assert status == 501
+    assert json.loads(body) == {"error": "서버에 xlrd 가 설치되지 않았습니다"}
+
+
+def test_scenario_and_excel_controls(server):
+    _, page = _request(server, "GET", "/studio")
+    assert '<button id="add-scenario">안 추가</button>' in page
+    assert '<button id="import-xls">자료표 엑셀(.xls) 올리기</button>' in page
+    assert 'id="xls-file" type="file" accept=".xls"' in page
+    assert "운영자가 실거래 자료를 준비하면 표시됩니다" in page
+
+
+@pytest.mark.parametrize("site_fields", [
+    {"address": "서울 강남구 역삼동 678-8"},
+    {"address": "사용자 주소", "lawd_cd": "11680"},
+])
+def test_analyze_uses_trade_cache_without_network(tmp_path, monkeypatch, site_fields):
+    from feasibility import fetch
+
+    monkeypatch.setattr(fetch, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(fetch, "_request", lambda *a, **kw: pytest.fail("실거래 네트워크 호출"))
+    data = _preset(OFFICE)
+    data["site"].update(site_fields)
+    missing = analyze(data)["trade_comparison"]
+    assert not missing["has_cache"] and not missing["recent_trades"]
+
+    trades = [{"date": f"2026-01-{day:02}", "land_area_m2": 500, "amount": day * 100_000_000,
+               "use": "업무", "private": "공개 금지"} for day in range(1, 13)]
+    trades += [{"date": "2026-02-01", "land_area_m2": None, "amount": 100_000_000}]
+    identifier = fetch._hash("11680|")
+    (tmp_path / f"{identifier}.json").write_text(json.dumps({
+        "trades:12": {"status": "ok", "trades": trades}
+    }), encoding="utf-8")
+    comparison = analyze(data)["trade_comparison"]
+    assert comparison["has_cache"] and comparison["count"] == 12
+    recent = comparison["recent_trades"]
+    assert [row["date"] for row in recent] == [f"2026-01-{day:02}" for day in range(12, 2, -1)]
+    assert recent[0] == {"date": "2026-01-12", "land_area_m2": 500,
+                         "unit_price": pytest.approx(1_200_000_000 / (500 / 3.3058)), "use": "업무"}
+
+
+def test_prefetch_presets_fetches_each_known_district_once(monkeypatch):
+    from feasibility import prefetch_trades
+
+    calls = []
+
+    def fetch_trades(code, *, refresh):
+        calls.append((code, refresh))
+        return {"status": "ok", "trades": []}
+
+    monkeypatch.setattr(prefetch_trades, "trade_prices", fetch_trades)
+    assert prefetch_trades.main(["--presets"]) == 0
+    assert calls == [("11110", True), ("11620", True), ("11680", True)]
+
+
+@pytest.mark.parametrize(("defect", "script"), [
+    ("rename", """
+        seed();
+        baseline = null;
+        $("saved").children[0].children[1].click();
+        assert.equal(records[0].property.meta.scenario, "새 이름");
+        assert.equal(property.meta.scenario, "새 이름");
+    """),
+    ("delete", """
+        const first = seed();
+        $("add-scenario").onclick();
+        const second = selected;
+        $("saved").children[0].children[2].click();
+        assert.equal(selected, second);
+        assert.equal(records.length, 1);
+        $("saved").children[0].children[2].click();
+        assert.equal(selected, null);
+        assert.equal(property.site.address, "");
+        assert.equal(property.meta.project_key, undefined);
+        assert.equal($("comparison").hidden, true);
+        $("address").value = property.site.address = first.address;
+        $("add-scenario").onclick();
+        assert.deepEqual(records.map(item => item.property.meta.scenario), ["1안", "2안"]);
+        assert.notEqual(property.meta.project_key, first.property.meta.project_key);
+    """),
+    ("delete-switch", """
+        const first = seed();
+        $("add-scenario").onclick();
+        $("saved").children[1].children[2].click();
+        assert.equal(selected, first.id);
+        assert.equal(property.meta.scenario, "1안");
+    """),
+    ("add-from-preset", """
+        const existing = seed();
+        install(existing.property, "preset");
+        selected = null;
+        $("add-scenario").onclick();
+        const added = records.filter(item => item.id !== existing.id);
+        assert.deepEqual(added.map(item => item.property.meta.scenario), ["1안", "2안"]);
+        assert.equal(added[0].property.meta.project_key, added[1].property.meta.project_key);
+        assert.notEqual(added[0].property.meta.project_key, existing.property.meta.project_key);
+    """),
+    ("autofill", """
+        seed();
+        await $("autofill").onclick();
+        assert.notEqual(selected, null);
+        $("address").value = property.site.address = "다른 주소"; // 주소 change 처리 후
+        await $("autofill").onclick();
+        assert.equal(selected, null);
+        assert.equal(property.meta.project_key, undefined);
+        assert.equal(property.meta.scenario, undefined);
+        assert.equal($("saved").children[0].children[0].attrs["aria-current"], "false");
+    """),
+    ("comparison", """
+        seed();
+        $("add-scenario").onclick();
+        $("preset").selectedOptions = [{parentElement:{
+            tagName:"OPTGROUP", children:[{value:"a"}, {value:"b"}]
+        }}];
+        calls.length = 0;
+        await renderComparison();
+        assert.deepEqual(calls, ["/api/analyze", "/api/analyze"]);
+        assert.equal($("comparison-status").textContent, "저장한 입력값 기준");
+        selected = null;
+        calls.length = 0;
+        await renderComparison();
+        assert.deepEqual(calls, ["/api/compare"]);
+        assert.equal($("comparison-status").textContent, "예시 안의 원본 입력값 기준");
+    """),
+    ("recent-trades", """
+        const sample = {count:2, period:["2026-01", "2026-02"], q1:1e5, q3:3e5, median:2e5,
+            recent_trades:[{date:"small", land_area_m2:32.99}, {date:"kept", land_area_m2:33}]};
+        renderTrade(sample);
+        const content = JSON.stringify($("recent-trades").children);
+        assert.match(content, /대지 33㎡ 미만 1건 제외/);
+        assert.doesNotMatch(content, /"small"/);
+        assert.match(content, /"kept"/);
+        assert.equal(tradeStats[0][1], "2건 · 2026-01 ~ 2026-02");
+        assert.equal(tradeStats[2][1], "20만원/평");
+    """),
+])
+def test_studio_client_regressions(server, defect, script):
+    import shutil
+    import subprocess
+
+    node_path = shutil.which("node")
+    if node_path is None:
+        pytest.skip("Node.js is required for studio JavaScript tests")
+    _, page = _request(server, "GET", "/studio")
+
+    def section(start, end):
+        return page[page.index(start):page.index(end, page.index(start))]
+
+    harness = """
+        const assert = require("node:assert/strict");
+        class Element {
+            constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.selectedOptions = []; }
+            append(...children) { this.children.push(...children); }
+            replaceChildren(...children) { this.children = children; }
+            setAttribute(key, value) { this.attrs[key] = value; }
+            addEventListener(action, handler) { this[action] = handler; }
+        }
+        const elements = new Map();
+        const $ = id => {
+            if (!elements.has(id)) elements.set(id, new Element(id));
+            return elements.get(id);
+        };
+        const document = {createElement: tag => new Element(tag)};
+        const window = {prompt: () => "새 이름"};
+        const localStorage = {getItem: () => null, setItem: () => {}};
+        const storageKey = "test";
+        const copy = data => structuredClone(data);
+        const num = String, amount = String, percent = String;
+        const status = (id, message) => $(id).textContent = message;
+        const assetControls = [];
+        const tabs = ["business"];
+        let activeTab = tabs[0], tradeStats;
+        const fillTable = (id, rows) => tradeStats = rows;
+        const renderAnalysis = () => {}, renderVariables = () => {}, schedule = () => {};
+        const reportError = (id, error) => { throw error; };
+        const calls = [];
+        const post = async (path, {address} = {}) => {
+            calls.push(path);
+            if (path === "/api/autofill") return {...blankProperty(), site:{address, parcels:[]}};
+            if (path === "/api/compare") return [{scenario:"예시", yields:{}}];
+            return {costs:{}, annual:{}, yields:{}, exit:{}};
+        };
+        function seed() {
+            const data = blankProperty();
+            data.site.address = "첫 주소";
+            Object.assign(data.meta, {project_key:"original", scenario:"1안"});
+            const record = projectRecord(data);
+            records = [record];
+            selected = record.id;
+            install(data);
+            showSaved();
+            return record;
+        }
+    """
+    client = (
+        section("function node(", "function status(")
+        + section("function initialRevenue(", "function schedule(")
+        + section("function renderTrade(", "function renderDistrict(")
+        + section('$("add-scenario").onclick', '$("import-xls").onclick')
+        + section('$("autofill").onclick', '$("pdf").onclick')
+    )
+    run = subprocess.run([node_path], input=harness + client + "\n(async () => {" + script + "})();",
+                         text=True, capture_output=True, check=False)
+    assert run.returncode == 0, f"{defect}\n{run.stderr}"
+
+
+def test_studio_comparison_table_scrolls_without_wrapped_cells(server):
+    _, page = _request(server, "GET", "/studio")
+    assert re.search(r'\.table-scroll\{[^}]*overflow-x:auto', page)
+    assert re.search(r'\.table-scroll[^{}]*\bth\b[^{}]*\{[^}]*white-space:nowrap', page)
+    assert re.search(r'<div class="table-scroll"[^>]*>\s*<table aria-label="안 비교"', page)

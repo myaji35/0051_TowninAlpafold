@@ -2,7 +2,8 @@
 
 from math import isfinite
 
-from .calc import calculate, trade_comparison
+from .calc import calculate, trade_comparison, whole_building_trades
+from .fetch import cached_trade_prices, property_trade_code
 from .checks import check
 from .district import district_data
 from .model import load_property
@@ -72,11 +73,22 @@ def analyze(data: dict) -> dict:
         site = prop.site
         building = prop.building
         areas = result["areas"]
+        address = site.parcel_address or site.address
+        code = property_trade_code(site.lawd_cd, site.pnu, address)
+        cached = cached_trade_prices(code) if code else None
+        reference = cached if cached is not None else prop.references.get("trade_prices")
         trade = trade_comparison(
-            prop.references.get("trade_prices"), prop.meta.asset_type,
-            site.parcel_address or site.address, purchase_price=prop.acquisition.price,
+            reference, prop.meta.asset_type, address, purchase_price=prop.acquisition.price,
             land_pyeong=areas["land_pyeong"], exit_unit_price=result["exit"]["land_price_per_pyeong"],
         )
+        recent_trades = {}
+        for row in sorted(whole_building_trades((reference or {}).get("trades")),
+                          key=lambda row: row["date"], reverse=True):
+            key = (row["date"], row["land_area_m2"], row["unit_price"])
+            recent_trades.setdefault(key, {field: row.get(field)
+                                           for field in ("date", "land_area_m2", "unit_price", "use")})
+            if len(recent_trades) == 10:
+                break
         warnings = check(prop, result)
         for label, computed in (
             ("사업비 계", result["costs"]["total"]),
@@ -91,6 +103,8 @@ def analyze(data: dict) -> dict:
         output = {
             "trade_comparison": {
                 **trade,
+                "recent_trades": list(recent_trades.values()),
+                "has_cache": cached is not None,
                 "purchase_unit_price": prop.acquisition.price / areas["land_pyeong"],
                 "exit_unit_price": result["exit"]["land_price_per_pyeong"],
             },
@@ -185,7 +199,14 @@ main{display:grid;grid-template-columns:250px minmax(0,1fr) 310px;gap:1px;backgr
 @media(min-width:1024px){body{display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh}.panel{overflow:auto;overscroll-behavior:contain}}
 @media(min-width:1280px){main{grid-template-columns:300px minmax(0,1fr) 360px}}
 @media(max-width:1023px){main{grid-template-columns:minmax(0,1fr)}}
-.flow,.fields{display:grid;gap:.65rem}
+.flow,.fields{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:.65rem}
+.panel > *,[role=tabpanel] > *{min-width:0}
+@media(max-width:1023px){
+  .panel{overflow-wrap:anywhere}
+  .analysis > [role=tablist]{flex-wrap:wrap}
+  #lodging-review tr > :first-child{min-width:0;white-space:normal}
+}
+@media(max-width:540px){.summary-strip{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .heading,.actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.55rem}
 label{display:grid;gap:.22rem;font-weight:600}
 input,select,button{font:inherit;color:inherit}
@@ -213,15 +234,15 @@ legend{padding:0 .25rem;font-weight:750}
 .summary-strip > div + div{border-inline-start:1px solid var(--line)}
 .summary-strip dt{font-weight:600}
 .summary-strip dd{margin:0;font-variant-numeric:tabular-nums}
-#business-form{display:block;width:100%;height:12rem;border:0;background:var(--surface)}
-.comparison-scroll{overflow-x:auto}
-.comparison-scroll td{white-space:nowrap}
+#business-form{display:block;width:100%;max-width:100%;min-width:0;height:12rem;border:0;background:var(--surface)}
+.table-scroll{min-width:0;max-width:100%;overflow-x:auto}
+.table-scroll th,.table-scroll td{white-space:nowrap}
 table{width:100%;border-collapse:collapse;margin-top:.35rem;font-variant-numeric:tabular-nums}
 th,td{padding:.42rem .12rem;border-bottom:1px solid var(--line)}
 th{text-align:left;font-weight:550}
 td{text-align:right}
 ul{padding:0;margin:0;list-style:none}
-#saved li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem;margin:.4rem 0}
+#saved li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.4rem;margin:.4rem 0}
 #saved li button:first-child{text-align:left;overflow-wrap:anywhere}
 #saved button[aria-current=true]{background:var(--soft);border-color:var(--accent)}
 #saved small{display:block}
@@ -262,7 +283,9 @@ ul{padding:0;margin:0;list-style:none}
     <p id="register-status" class="status muted" role="status"></p>
   </div>
   <label class="muted">예시 물건 불러오기<select id="preset"><option value="">예시 선택</option><!--PRESETS--></select></label>
-  <div><h3>등록한 물건</h3><ul id="saved"></ul><p id="saved-empty" class="muted">등록한 물건이 없습니다.</p></div>
+  <button id="import-xls">자료표 엑셀(.xls) 올리기</button>
+  <input id="xls-file" type="file" accept=".xls" hidden>
+  <div><div class="heading"><h3>등록한 물건</h3><button id="add-scenario">안 추가</button></div><ul id="saved"></ul><p id="saved-empty" class="muted">등록한 물건이 없습니다.</p></div>
 </section>
 <section class="panel analysis" aria-labelledby="analysis-heading">
   <div class="heading"><h2 id="analysis-heading">물건분석</h2><button id="pdf">자료표 PDF 만들기</button></div>
@@ -286,7 +309,7 @@ ul{padding:0;margin:0;list-style:none}
       <section id="comparison" class="block flow" hidden>
         <h3>안 비교</h3>
         <p id="comparison-status" class="muted" role="status"></p>
-        <div class="comparison-scroll" tabindex="0" role="region" aria-label="안 비교 표">
+        <div class="table-scroll" tabindex="0" role="region" aria-label="안 비교 표">
           <table aria-label="안 비교"><thead><tr>
             <th scope="col">안 이름</th><th scope="col">총사업비</th><th scope="col">자기자본</th>
             <th scope="col">연 순수익</th><th scope="col">사업비 수익률 (이자 전)</th>
@@ -299,8 +322,9 @@ ul{padding:0;margin:0;list-style:none}
     </div>
   </section>
   <section id="trades-panel" class="block flow" role="tabpanel" aria-labelledby="trades-tab" tabindex="0" hidden>
-    <p id="trades-state">주소로 공공데이터를 불러오면 주변 실거래를 비교합니다</p>
+    <p id="trades-state">운영자가 실거래 자료를 준비하면 표시됩니다</p>
     <table id="trades-table" aria-label="토지 평당 실거래가 비교" hidden><tbody id="trades"></tbody></table>
+    <div id="recent-trades"></div>
   </section>
   <section id="district-panel" class="block flow" role="tabpanel" aria-labelledby="district-tab" tabindex="0" hidden>
     <p id="district-state">물건 좌표를 먼저 확보해 주세요.</p>
@@ -389,6 +413,7 @@ function showForm() {
 function clearForm() {
   pendingForm = "";
   formFrame.hidden = true;
+  formFrame.style.removeProperty("height");
   formFrame.srcdoc = "";
 }
 window.addEventListener("message", event => {
@@ -435,27 +460,61 @@ function persist(next) {
 function projectName(data, address = data.site.address) {
   return data.meta.project_name?.trim() || address;
 }
+function newId() {
+  return Date.now() + "-" + Math.random().toString(36).slice(2);
+}
+function projectRecord(data, id = newId(), choice = "", original = null) {
+  return {id, name:projectName(data), address:data.site.address, property:data,
+    preset:choice, baseline:original};
+}
 function showSaved() {
   $("saved").replaceChildren();
   $("saved-empty").hidden = records.length > 0;
   records.forEach(record => {
     const row = node("li");
     const name = projectName(record.property, record.address);
-    const open = button(name, () => {
+    const open = button(record.property.meta.scenario || name, () => {
       selected = record.id;
       install(record.property, record.preset, record.baseline);
       showSaved();
     });
     open.setAttribute("aria-current", String(selected === record.id));
+    if (record.property.meta.scenario) open.append(node("small", name, "muted"));
     if (name !== record.address) open.append(node("small", record.address, "muted"));
+    const rename = button("이름 변경", () => {
+      const scenario = window.prompt("안 이름", record.property.meta.scenario || name)?.trim();
+      if (!scenario) return;
+      const updated = copy(record);
+      updated.property.meta.scenario = scenario;
+      if (updated.baseline) updated.baseline.property.meta.scenario = scenario;
+      if (!persist(records.map(item => item.id === record.id ? updated : item))) return;
+      if (selected === record.id) {
+        property.meta.scenario = scenario;
+        if (baseline) baseline.property.meta.scenario = scenario;
+      }
+      showSaved();
+      renderComparison();
+    });
+    rename.setAttribute("aria-label", (record.property.meta.scenario || name) + " 이름 바꾸기");
     const remove = button("삭제", () => {
       if (!persist(records.filter(item => item.id !== record.id))) return;
-      if (selected === record.id) selected = null;
+      if (selected === record.id) {
+        const key = record.property.meta.project_key;
+        const remaining = key && records.find(item => item.property.meta.project_key === key);
+        selected = remaining?.id ?? null;
+        if (remaining) install(remaining.property, remaining.preset, remaining.baseline);
+        else {
+          activeTab = tabs[0];
+          install(blankProperty());
+        }
+      } else {
+        renderComparison();
+      }
       showSaved();
       status("register-status", "저장 목록에서 삭제했습니다.");
     });
-    remove.setAttribute("aria-label", name + " 삭제");
-    row.append(open, remove);
+    remove.setAttribute("aria-label", (record.property.meta.scenario || name) + " 삭제");
+    row.append(open, rename, remove);
     $("saved").append(row);
   });
 }
@@ -490,13 +549,30 @@ async function renderComparison() {
   const version = ++comparisonVersion;
   const group = $("preset").selectedOptions[0]?.parentElement;
   const names = group?.tagName === "OPTGROUP" ? Array.from(group.children, option => option.value) : [];
-  $("comparison").hidden = names.length < 2;
+  const projectKey = records.find(record => record.id === selected)?.property.meta.project_key;
+  const scenarios = projectKey ? records.filter(record => record.property.meta.project_key === projectKey) : [];
+  const jobs = [];
+  if (selected === null && names.length >= 2) jobs.push(post("/api/compare", {presets:names}));
+  if (scenarios.length >= 2) {
+    for (const record of scenarios) {
+      jobs.push(post("/api/analyze", record.property).then(data => [{
+        scenario: record.property.meta.scenario || projectName(record.property),
+        total: data.costs.total, equity: data.equity, annual_net: data.annual.net,
+        yields: data.yields, exit_profit: data.exit.gross_profit
+      }]));
+    }
+  }
+  $("comparison").hidden = !jobs.length;
   $("comparison-rows").replaceChildren();
-  if (names.length < 2) return;
+  if (!jobs.length) {
+    status("comparison-status", "");
+    return;
+  }
   status("comparison-status", "계산 중…");
   try {
-    const rows = await post("/api/compare", {presets:names});
+    const results = await Promise.allSettled(jobs);
     if (version !== comparisonVersion) return;
+    const rows = results.flatMap(item => item.status === "fulfilled" ? item.value : []);
     $("comparison-rows").replaceChildren(...rows.map(item => {
       const row = node("tr");
       const heading = node("th", item.scenario);
@@ -510,7 +586,9 @@ async function renderComparison() {
       row.append(heading, ...values.map(value => node("td", value)));
       return row;
     }));
-    status("comparison-status", "예시 안의 원본 입력값 기준");
+    const failures = results.filter(item => item.status === "rejected").length;
+    status("comparison-status", failures ? "일부 안의 계산 결과를 불러오지 못했습니다."
+      : scenarios.length >= 2 ? "저장한 입력값 기준" : "예시 안의 원본 입력값 기준", failures > 0);
   } catch (error) {
     if (version === comparisonVersion) reportError("comparison-status", error);
   }
@@ -819,8 +897,10 @@ tabs.forEach((tab, index) => {
 function renderTrade(comparison) {
   const available = comparison?.count > 0;
   $("trades-table").hidden = !available;
+  $("recent-trades").replaceChildren();
   $("trades-state").textContent = available ? "공공 실거래 자료 · 건물 통째 거래 기준"
-    : "주소로 공공데이터를 불러오면 주변 실거래를 비교합니다";
+    : comparison?.has_cache ? "토지면적이 확인된 건물 통째 거래가 없습니다."
+      : "운영자가 실거래 자료를 준비하면 표시됩니다";
   if (!available) return;
   const unitPrice = value => value == null ? "미산출" : num(value / 1e4) + "만원/평";
   const position = (value, ratio) => {
@@ -828,6 +908,14 @@ function renderTrade(comparison) {
     const relation = ratio > 1 ? "중위값보다 낮음" : ratio < 1 ? "중위값보다 높음" : "중위값과 같음";
     return unitPrice(value) + " · " + relation;
   };
+  const trades = comparison.recent_trades || [];
+  const recent = trades.filter(row => row.land_area_m2 >= 33);
+  if (recent.length) {
+    $("recent-trades").append(reviewTable("최근 건물 통째 거래", ["거래일", "대지면적", "평당가", "용도"],
+      recent.map(row => [row.date, num(row.land_area_m2) + "㎡", unitPrice(row.unit_price), row.use || "미확인"])));
+  }
+  const excluded = trades.length - recent.length;
+  if (excluded) $("recent-trades").append(node("p", "대지 33㎡ 미만 " + excluded + "건 제외", "muted"));
   const [start, end] = comparison.period;
   fillTable("trades", [
     ["거래 표본", num(comparison.count) + "건 · " + (start === end ? start : start + " ~ " + end), true],
@@ -862,7 +950,12 @@ function reviewTable(caption, labels, rows) {
     body.append(row);
   });
   table.append(node("caption", caption), head, body);
-  return table;
+  const scroll = node("div", null, "table-scroll");
+  scroll.tabIndex = 0;
+  scroll.setAttribute("role", "group");
+  scroll.setAttribute("aria-label", caption + " 표");
+  scroll.append(table);
+  return scroll;
 }
 
 function renderDistrict(district) {
@@ -1064,7 +1157,7 @@ $("save").onclick = () => {
     $("address").focus();
     return;
   }
-  const id = selected ?? (Date.now() + "-" + Math.random().toString(36).slice(2));
+  const id = selected ?? newId();
   const name = projectName(property, address);
   const data = copy(property);
   data.meta.project_name = name;
@@ -1074,7 +1167,83 @@ $("save").onclick = () => {
   property.meta.project_name = name;
   selected = id;
   showSaved();
+  renderComparison();
   status("register-status", "물건을 저장했습니다.");
+};
+$("add-scenario").onclick = () => {
+  if (!$("address").value.trim()) {
+    status("register-status", "주소를 입력해 주세요.", true);
+    $("address").focus();
+    return;
+  }
+  const source = copy(property);
+  const sourceRecord = records.find(record => record.id === selected);
+  const key = sourceRecord?.property.meta.project_key || "project-" + newId();
+  source.meta.project_key = key;
+  const group = records.filter(record => record.property.meta.project_key === key);
+  const labels = new Set(group.map(record => record.property.meta.scenario));
+  const nextLabel = () => {
+    let index = 1;
+    while (labels.has(index + "안")) index++;
+    const label = index + "안";
+    labels.add(label);
+    return label;
+  };
+  source.meta.scenario = sourceRecord?.property.meta.scenario || nextLabel();
+  labels.add(source.meta.scenario);
+  const clone = copy(source);
+  clone.meta.scenario = nextLabel();
+  const added = projectRecord(clone);
+  let next = records;
+  if (!sourceRecord) {
+    next = [projectRecord(source, undefined, preset), ...records];
+  } else if (!sourceRecord.property.meta.project_key || !sourceRecord.property.meta.scenario) {
+    const updated = copy(sourceRecord);
+    updated.property.meta.project_key = key;
+    updated.property.meta.scenario = source.meta.scenario;
+    if (updated.baseline) Object.assign(updated.baseline.property.meta, {project_key:key, scenario:source.meta.scenario});
+    next = records.map(record => record.id === updated.id ? updated : record);
+  }
+  if (!persist([...next, added])) return;
+  selected = added.id;
+  install(clone);
+  showSaved();
+  status("register-status", clone.meta.scenario + "을 저장했습니다.");
+};
+$("import-xls").onclick = () => $("xls-file").click();
+$("xls-file").onchange = async () => {
+  const file = $("xls-file").files[0];
+  $("xls-file").value = "";
+  if (!file) return;
+  if (file.size > 20 * 1024 * 1024) {
+    status("register-status", "자료표 엑셀은 20MB 이하여야 합니다.", true);
+    return;
+  }
+  $("import-xls").disabled = true;
+  status("register-status", "엑셀 자료표를 불러오는 중입니다.");
+  const version = loadVersion;
+  try {
+    const items = await request("/api/import-xls", {method:"POST", body:file});
+    const key = "project-" + newId();
+    const imported = items.map((data, index) => {
+      data.meta.project_key = key;
+      data.meta.scenario ||= (index + 1) + "안";
+      return projectRecord(data);
+    });
+    if (!imported.length || !persist([...imported, ...records])) return;
+    if (version === loadVersion) {
+      selected = imported[0].id;
+      install(imported[0].property);
+    } else {
+      renderComparison();
+    }
+    showSaved();
+    status("register-status", imported.length + "개 안을 저장했습니다.");
+  } catch (error) {
+    reportError("register-status", error);
+  } finally {
+    $("import-xls").disabled = false;
+  }
 };
 $("preset").onchange = async () => {
   return loadPreset($("preset").value);
@@ -1117,11 +1286,19 @@ $("autofill").onclick = async () => {
   try {
     const found = await post("/api/autofill", {address, asset_type:property.meta.asset_type, scheme:$("scheme").value});
     if (version !== loadVersion) return;
-    found.meta.project_name = projectName(property, address);
+    found.meta = {...property.meta, ...found.meta, project_name:projectName(property, address)};
+    const previousAddress = baseline?.property.site.address ?? property.site.address;
+    if (address !== previousAddress || found.site.address !== previousAddress) {
+      delete found.meta.project_key;
+      delete found.meta.scenario;
+      selected = null;
+      preset = "";
+    }
     const hasParcels = found.site.parcels.length > 0;
     if (!hasParcels) found.site.parcels = property.site.parcels;
     if (!found.building.floors.length) found.building.floors = property.building.floors;
     install({...property, ...found, operation:property.operation, acquisition:property.acquisition}, preset);
+    showSaved();
     status("register-status", hasParcels
       ? "공공데이터를 불러왔습니다." : "조회한 자료에 토지 면적이 없습니다. 직접 입력해 주세요.");
   } catch (error) {

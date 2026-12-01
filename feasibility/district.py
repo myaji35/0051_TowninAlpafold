@@ -12,6 +12,10 @@ from threading import Lock
 DATA_ROOT = Path(__file__).resolve().parents[1] / "data_raw"
 EARTH_M = 6_371_008.8
 RADII = (300, 500)
+# 원본 상가 자료에서 음식점이 숙박으로 잘못 분류된 레코드입니다.
+INDUSTRY_CORRECTIONS = {"MA0106202504A0132374": ("음식", "미분류")}
+LODGING_INDUSTRIES = {"숙박", "숙박업", "일반 숙박", "기타 숙박", "일반숙박업", "기타숙박업",
+                      "호텔", "호텔업", "여관업", "휴양 콘도 운영업", "민박업"}
 
 
 def _json(path):
@@ -64,11 +68,10 @@ def _summary(matches, radius):
     for distance, store in matches:
         category = store.get("indsLclsNm") or "미분류"
         industry = store.get("indsMclsNm") or "미분류"
+        category, industry = INDUSTRY_CORRECTIONS.get(store.get("bizesId"), (category, industry))
         large[category] += 1
         medium[industry] += 1
-        if category in ("숙박", "숙박업") or (
-            category == "미분류" and "숙박" in str(store.get("indsSclsNm") or industry)
-        ):
+        if category in ("숙박", "숙박업") or industry in LODGING_INDUSTRIES:
             lodging.append({"name": store.get("bizesNm") or "상호 미기재", "distance_m": round(distance, 1)})
     total = len(matches)
 
