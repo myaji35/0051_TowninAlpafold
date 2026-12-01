@@ -38,7 +38,7 @@ stage() {
   for d in components css utils viz docs screenshots reports projects; do [ -d "$d" ] && cp -r "$d" "_site/$d" || true; done
   if [ -d data_raw ]; then
     mkdir -p _site/data_raw
-    rsync -a --exclude='/feasibility' data_raw/ _site/data_raw/
+    rsync -a --exclude='/feasibility' --exclude='/happybd' data_raw/ _site/data_raw/
   fi
   # 사이드바/브랜드가 fetch하는 메타 (categories.json 등) — data_raw에 포함됨
   # brand-dna.json (디자인 토큰만, 민감정보 없음) — 사이드바가 fetch

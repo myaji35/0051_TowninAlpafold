@@ -50,7 +50,7 @@ jobs:
           for d in components css utils viz docs screenshots data_raw projects; do
             [ -d "$d" ] && cp -r "$d" "_site/$d"
           done
-          rm -rf _site/data_raw/feasibility
+          rm -rf _site/data_raw/feasibility _site/data_raw/happybd
           du -sh _site/
 
       - name: Setup SSH

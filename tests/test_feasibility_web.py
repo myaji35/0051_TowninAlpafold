@@ -29,6 +29,7 @@ def app(tmp_path, monkeypatch, request):
         return out
 
     monkeypatch.setattr(web, "generate", generate)
+    monkeypatch.setattr(web.ReviewServer, "_warm_map_summary", lambda _server: None)
     with web.create_server(0, data_root=root, presets_dir=presets, **getattr(request, "param", {})) as server:
         thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
         thread.start()

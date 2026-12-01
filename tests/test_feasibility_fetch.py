@@ -681,3 +681,17 @@ def test_building_v2_failure_reuses_legacy_success(fake_api, monkeypatch, failur
     else:
         assert result["status"] == failure
         assert not path.exists()
+
+
+@pytest.mark.parametrize(("address", "code"), [
+    ("서울시 중구 세종대로 1", "11140"),
+    ("부산시 중구 중앙대로 1", "26110"),
+    ("부산시 동구 중앙대로 1", "26170"),
+    ("강원도 고성군 간성읍", "51820"),
+    ("전라북도 전주시 완산구", "52111"),
+    ("충북 청주시 상당구", "43111"),
+    ("경남 고성군 고성읍", "48820"),
+    ("중구 중앙대로 1", None),
+])
+def test_property_trade_code_normalizes_province(address, code):
+    assert fetch.property_trade_code(None, None, address) == code
