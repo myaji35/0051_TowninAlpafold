@@ -167,6 +167,15 @@ STUDIO_PAGE = r"""<!doctype html>
 [hidden]{display:none!important}
 body{margin:0;color:var(--ink);background:var(--canvas);font: .9rem/1.5 system-ui,sans-serif}
 header a{color:inherit}
+#happybd-home:not([href]){text-decoration:none}
+#address.register-highlight{animation:register-highlight 2s ease-out}
+@keyframes register-highlight{
+  0%,50%,85%{border-color:var(--accent);box-shadow:0 0 0 .2rem var(--soft)}
+  25%,70%,100%{border-color:var(--line);box-shadow:none}
+}
+@media(prefers-reduced-motion:reduce){
+  #address.register-highlight{animation:none;border-color:var(--accent)}
+}
 .preview-banner{padding:.65rem 1.3rem;background:#ffe16a;color:#291d00;border-bottom:1px solid #a27600;font-weight:750}
 header{display:flex;align-items:center;flex-wrap:wrap;gap:.55rem 1rem;padding:.85rem 1.3rem;background:#123746;color:white}
 h1,h2,h3,p{margin:0}
@@ -282,7 +291,7 @@ ul{padding:0;margin:0;list-style:none}
 </head>
 <body>
 <div>
-<header><h1>HappyBD</h1><p>부동산 물건 타당성 분석</p>
+<header><h1><a id="happybd-home">HappyBD</a></h1><p>부동산 물건 타당성 분석</p>
   <!--OPERATOR-->
   <button id="evaluation-request" class="primary" aria-haspopup="dialog">물건평가 의뢰 · 1건 30만원</button>
 </header>
@@ -296,7 +305,7 @@ ul{padding:0;margin:0;list-style:none}
   </div>
 </dialog>
 <main>
-<section class="panel" aria-labelledby="registration-heading">
+<section id="registration" class="panel" aria-labelledby="registration-heading">
   <div class="heading"><h2 id="registration-heading">물건등록</h2><button id="new">새 물건</button></div>
   <div class="flow">
     <label>주소<input id="address" autocomplete="street-address" placeholder="도로명 또는 지번 주소"></label>
@@ -601,10 +610,10 @@ function invalidatePdf() {
   if ($("pdf")) $("pdf").disabled = false;
   status("pdf-status", "");
 }
-function install(data, choice = "", original = null) {
+function install(data, choice = "", original = null, {keepMap = false} = {}) {
   loadVersion++;
   property = copy(data);
-  if (activeTab === $("map-tab") && (property.site.address || property.site.parcels.length)) {
+  if (!keepMap && activeTab === $("map-tab") && (property.site.address || property.site.parcels.length)) {
     activeTab = $("business-tab");
   }
   property.construction ??= {};
@@ -1369,7 +1378,8 @@ $("example").onclick = () => {
   if (choice) loadPreset(choice);
 };
 $("example").disabled = !$("preset").options[1];
-$("autofill").onclick = async () => {
+$("autofill").onclick = () => autofill();
+async function autofill({keepMap = false} = {}) {
   const address = $("address").value.trim();
   if (!address) {
     status("register-status", "주소를 입력해 주세요.", true);
@@ -1393,7 +1403,7 @@ $("autofill").onclick = async () => {
     const hasParcels = found.site.parcels.length > 0;
     if (!hasParcels) found.site.parcels = property.site.parcels;
     if (!found.building.floors.length) found.building.floors = property.building.floors;
-    install({...property, ...found, operation:property.operation, acquisition:property.acquisition}, preset);
+    install({...property, ...found, operation:property.operation, acquisition:property.acquisition}, preset, null, {keepMap});
     showSaved();
     status("register-status", hasParcels
       ? "공공데이터를 불러왔습니다." : "조회한 자료에 토지 면적이 없습니다. 직접 입력해 주세요.");
@@ -1402,7 +1412,7 @@ $("autofill").onclick = async () => {
   } finally {
     $("autofill").disabled = false;
   }
-};
+}
 if ($("send-case")) $("send-case").onclick = async () => {
   const control = $("send-case");
   control.disabled = true;
@@ -1443,10 +1453,34 @@ if ($("pdf")) $("pdf").onclick = async () => {
     if (version === pdfVersion) $("pdf").disabled = false;
   }
 };
+function openEntryLink() {
+  const params = new URLSearchParams(window.location.search);
+  const home = params.get("home") || "";
+  if (home.length <= 200 && /^https:\/\/townin\.net(?:[/?#]|$)/.test(home)) {
+    $("happybd-home").href = home;
+  }
+  if (params.get("start") !== "register") return;
+
+  const address = $("address");
+  const asset = assetControls.find(control => control.value === params.get("asset"));
+  if (asset) {
+    asset.checked = true;
+    $("assets").onchange({target:asset});
+  }
+  address.value = Array.from((params.get("address") || "").trim()).slice(0, 200).join("");
+  address.focus({preventScroll:true});
+  address.classList.add("register-highlight");
+  window.setTimeout(() => address.classList.remove("register-highlight"), 2000);
+  if (!window.matchMedia("(min-width: 1024px)").matches) {
+    $("registration").scrollIntoView({block:"start"});
+  }
+  if (address.value) return autofill({keepMap:true});
+}
 install(blankProperty());
 nationwideMap = typeof createNationwideMap === "function" ? createNationwideMap() : null;
 showSaved();
 nationwideMap?.show();
+openEntryLink();
 </script>
 </body>
 </html>

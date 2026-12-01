@@ -403,6 +403,53 @@ def test_prefetch_presets_fetches_each_known_district_once(monkeypatch):
 
 
 @pytest.mark.parametrize(("defect", "script"), [
+    ("registration-link", """
+        const address = "<img src=x onerror=alert(1)>" + "가".repeat(200);
+        const home = "https://townin.net/happyBD";
+        window.location.search = new URLSearchParams({start:"register", address, asset:"hotel", home});
+        activeTab = $("map-tab");
+        await openEntryLink();
+        assert.equal($("happybd-home").href, home);
+        assert.deepEqual($("address").focused, {preventScroll:true});
+        assert.deepEqual($("registration").scrolled, {block:"start"});
+        assert.equal($("address").classList.has("register-highlight"), true);
+        assert.equal(window.timer.delay, 2000);
+        window.timer.callback();
+        assert.equal($("address").classList.size, 0);
+        assert.equal($("address").value, address.slice(0, 200));
+        assert.deepEqual(autofillPayload, {
+            address:address.slice(0, 200), asset_type:"hotel", scheme:"hold"
+        });
+        assert.equal(property.operation.revenue.kind, "hotel");
+        assert.equal(assetControls[0].checked, true);
+        assert.equal(activeTab, $("map-tab"));
+    """),
+    ("registration-link-desktop", """
+        window.wide = true;
+        activeTab = $("map-tab");
+        for (const home of ["https://townin.net.evil.test", "https://townin.net@evil.test",
+                            "http://townin.net/happyBD", "javascript:alert(1)",
+                            "https://townin.net/" + "x".repeat(200)]) {
+            window.location.search = new URLSearchParams({start:"register", address:" ",
+                                                         asset:"invalid", home});
+            await openEntryLink();
+            assert.equal($("happybd-home").href, undefined);
+        }
+        assert.deepEqual($("address").focused, {preventScroll:true});
+        assert.equal($("registration").scrolled, undefined);
+        assert.equal(property.meta.asset_type, "office");
+        assert.equal(calls.includes("/api/autofill"), false);
+        assert.equal(activeTab, $("map-tab"));
+    """),
+    ("ordinary-studio-link", """
+        window.location.search = "?address=ignored&asset=hotel&home=https://townin.net/happyBD";
+        openEntryLink();
+        assert.equal($("happybd-home").href, "https://townin.net/happyBD");
+        assert.equal($("address").value, "");
+        assert.equal($("address").focused, undefined);
+        assert.equal(property.meta.asset_type, "office");
+        assert.equal(calls.includes("/api/autofill"), false);
+    """),
     ("rename", """
         seed();
         baseline = null;
@@ -499,6 +546,9 @@ def test_studio_client_regressions(server, defect, script):
         const assert = require("node:assert/strict");
         class Element {
             constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.selectedOptions = []; }
+            classList = Object.assign(new Set(), {remove(value) { this.delete(value); }});
+            focus(options) { this.focused = options; }
+            scrollIntoView(options) { this.scrolled = options; }
             append(...children) { this.children.push(...children); }
             replaceChildren(...children) { this.children = children; }
             setAttribute(key, value) { this.attrs[key] = value; }
@@ -510,22 +560,37 @@ def test_studio_client_regressions(server, defect, script):
             return elements.get(id);
         };
         const document = {createElement: tag => new Element(tag)};
-        const window = {prompt: () => "새 이름"};
+        const window = {
+            prompt: () => "새 이름",
+            location: {search:""},
+            matchMedia: query => {
+                assert.equal(query, "(min-width: 1024px)");
+                return {matches:window.wide};
+            },
+            setTimeout: (callback, delay) => window.timer = {callback, delay},
+        };
         const localStorage = {getItem: () => null, setItem: () => {}};
         const storageKey = "test";
         const copy = data => structuredClone(data);
         const num = String, amount = String, percent = String;
         const status = (id, message) => $(id).textContent = message;
-        const assetControls = [];
+        const assetControls = ["hotel", "office", "retail", "residential", "other"].map(value => ({value}));
+        const edit = update => update();
         const tabs = ["business"];
         let activeTab = tabs[0], tradeStats;
         const fillTable = (id, rows) => tradeStats = rows;
         const renderAnalysis = () => {}, renderVariables = () => {}, schedule = () => {};
         const reportError = (id, error) => { throw error; };
         const calls = [];
-        const post = async (path, {address} = {}) => {
+        let autofillPayload;
+        const post = async (path, payload) => {
             calls.push(path);
-            if (path === "/api/autofill") return {...blankProperty(), site:{address, parcels:[]}};
+            if (path === "/api/autofill") {
+                autofillPayload = payload;
+                const found = blankProperty();
+                found.meta.asset_type = payload.asset_type;
+                return {...found, site:{address:payload.address, parcels:[]}};
+            }
             if (path === "/api/compare") return [{scenario:"예시", yields:{}}];
             return {costs:{}, annual:{}, yields:{}, exit:{}};
         };
@@ -545,8 +610,11 @@ def test_studio_client_regressions(server, defect, script):
         section("function node(", "function status(")
         + section("function initialRevenue(", "function schedule(")
         + section("function renderTrade(", "function renderDistrict(")
+        + section('$("assets").onchange', '$("scheme").onchange')
         + section('$("add-scenario").onclick', '$("import-xls").onclick')
         + section('$("autofill").onclick', '$("pdf").onclick')
+        + section("function openEntryLink(", "install(blankProperty());\nnationwideMap")
+        + "\ninstall(blankProperty());\n"
     )
     run = subprocess.run([node_path], input=harness + client + "\n(async () => {" + script + "})();",
                          text=True, capture_output=True, check=False)
