@@ -84,6 +84,9 @@ def test_studio_page_and_presets(server):
     assert status == 200 and "HappyBD" in page
     assert 'name="studio-base" content="/feasibility"' in page
     assert HOTEL in page and OFFICE in page
+    assert 'id="preset"' not in page
+    assert 'id="save"' not in page
+    assert 'id="example">전국 지도에서 예시 물건 보기</button>' in page
     assert 'href="/feasibility/studio"' in _request(server, "GET", "/")[1]
     status, body = _request(server, "GET", "/api/preset?" + urlencode({"name": OFFICE}))
     assert status == 200 and json.loads(body) == _preset(OFFICE)
@@ -266,7 +269,8 @@ def test_autofill_preserves_sources_and_handles_failures(server, monkeypatch):
 def test_studio_groups_pagoda_and_compares_original_presets(server):
     status, page = _request(server, "GET", "/studio")
     assert status == 200
-    group = page.split('<optgroup label="종로3가역 낙원동 파고다빌딩">', 1)[1].split("</optgroup>", 1)[0]
+    groups = page.split('<template id="preset-groups">', 1)[1].split("</template>", 1)[0]
+    group = groups.split('<optgroup label="종로3가역 낙원동 파고다빌딩">', 1)[1].split("</optgroup>", 1)[0]
     names = re.findall(r'<option value="([^"]+)">', group)
     assert len(names) == 4
     assert 'id="comparison"' in page and 'aria-label="안 비교"' in page
@@ -505,9 +509,8 @@ def test_prefetch_presets_fetches_each_known_district_once(monkeypatch):
     ("comparison", """
         seed();
         $("add-scenario").onclick();
-        $("preset").selectedOptions = [{parentElement:{
-            tagName:"OPTGROUP", children:[{value:"a"}, {value:"b"}]
-        }}];
+        preset = "a";
+        presetGroups.set("a", ["a", "b"]);
         calls.length = 0;
         await renderComparison();
         assert.deepEqual(calls, ["/api/analyze", "/api/analyze"]);
@@ -517,6 +520,89 @@ def test_prefetch_presets_fetches_each_known_district_once(monkeypatch):
         await renderComparison();
         assert.deepEqual(calls, ["/api/compare"]);
         assert.equal($("comparison-status").textContent, "예시 안의 원본 입력값 기준");
+    """),
+    ("autosave", """
+        $("address").value = "자동 등록 주소";
+        await $("autofill").onclick();
+        assert.equal(records.length, 0);
+        assert.equal(timer.delay, 1000);
+        const outdated = timer;
+        edit(() => property.acquisition.price = 100);
+        edit(() => property.acquisition.price = 200);
+        assert.equal(outdated.cancelled, true);
+        await outdated.callback();
+        assert.equal(records.length, 0);
+        await timer.callback();
+        assert.equal(records.length, 1);
+        const id = selected;
+        assert.equal(records[0].property.acquisition.price, 200);
+        assert.equal(JSON.parse(stored)[0].id, id);
+        assert.equal($("save-status").textContent, "저장됨");
+        await $("autofill").onclick();
+        await timer.callback();
+        assert.equal(records.length, 1);
+        assert.equal(selected, id);
+        await openProperty({type:"의뢰 물건", id:"map-1"});
+        await timer.callback();
+        assert.equal(records.length, 2);
+        const mapId = selected;
+        assert.equal(records[0].address, "지도 물건");
+        await openProperty({type:"의뢰 물건", id:"map-1"});
+        await timer.callback();
+        assert.equal(records.length, 2);
+        assert.equal(selected, mapId);
+    """),
+    ("example-autosave", """
+        $("example").onclick();
+        assert.equal(activeTab, $("map-tab"));
+        assert.equal($("map-show-properties").checked, true);
+        await openProperty({type:"예시 물건", id:"example.json"});
+        assert.equal(timer.delay, 300);
+        await timer.callback();
+        assert.equal(records.length, 0);
+        edit(() => property.acquisition.price = 0);
+        await timer.callback();
+        assert.equal(records.length, 0);
+        edit(() => property.acquisition.price = 300);
+        assert.equal(timer.delay, 1000);
+        await timer.callback();
+        assert.equal(records.length, 1);
+        assert.equal(records[0].property.meta.project_key, undefined);
+        assert.equal(records[0].property.acquisition.price, 300);
+        await loadPreset("example.json");
+        await timer.callback();
+        assert.equal(records[0].property.acquisition.price, 300);
+        edit(() => property.acquisition.price = 400);
+        await timer.callback();
+        assert.equal(records.length, 1);
+        assert.equal(records[0].property.acquisition.price, 400);
+    """),
+    ("analysis-failure", """
+        await loadPreset("example.json");
+        failAnalysis = true;
+        edit(() => property.acquisition.price = 42);
+        await assert.rejects(timer.callback(), /analysis failed/);
+        assert.equal(records.length, 0);
+        failAnalysis = false;
+        edit(() => property.acquisition.price = 43);
+        await timer.callback();
+        assert.equal(records[0].property.acquisition.price, 43);
+    """),
+    ("excel-autosave", """
+        const upload = async () => {
+            $("xls-file").files = [{size:100}];
+            const task = $("xls-file").onchange();
+            await Promise.resolve();
+            assert.equal(timeout.delay, 1000);
+            timeout.callback();
+            await task;
+        };
+        await upload();
+        assert.equal(records.length, 2);
+        const ids = records.map(record => record.id);
+        assert.equal($("save-status").textContent, "저장됨");
+        await upload();
+        assert.deepEqual(records.map(record => record.id), ids);
     """),
     ("recent-trades", """
         const sample = {count:2, period:["2026-01", "2026-02"], q1:1e5, q3:3e5, median:2e5,
@@ -542,10 +628,10 @@ def test_studio_client_regressions(server, defect, script):
     def section(start, end):
         return page[page.index(start):page.index(end, page.index(start))]
 
-    harness = """
+    harness = r"""
         const assert = require("node:assert/strict");
         class Element {
-            constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.selectedOptions = []; }
+            constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; }
             classList = Object.assign(new Set(), {remove(value) { this.delete(value); }});
             focus(options) { this.focused = options; }
             scrollIntoView(options) { this.scrolled = options; }
@@ -569,17 +655,43 @@ def test_studio_client_regressions(server, defect, script):
             },
             setTimeout: (callback, delay) => window.timer = {callback, delay},
         };
-        const localStorage = {getItem: () => null, setItem: () => {}};
+        $("preset-groups").content = {querySelectorAll: () => []};
+        let timeout, stored, pendingForm, failAnalysis;
+        const setTimeout = (callback, delay) => timeout = {callback, delay};
+        const clearTimeout = task => { if (task) task.cancelled = true; };
+        const localStorage = {getItem: () => null, setItem: (_, value) => { stored = value; }};
         const storageKey = "test";
         const copy = data => structuredClone(data);
         const num = String, amount = String, percent = String;
         const status = (id, message) => $(id).textContent = message;
         const assetControls = ["hotel", "office", "retail", "residential", "other"].map(value => ({value}));
-        const edit = update => update();
         const tabs = ["business"];
         let activeTab = tabs[0], tradeStats;
         const fillTable = (id, rows) => tradeStats = rows;
-        const renderAnalysis = () => {}, renderVariables = () => {}, schedule = () => {};
+        const renderAnalysis = () => {}, renderVariables = () => {}, showActivePanel = () => {};
+        const updateDerivedControls = () => {}, showForm = () => {}, clearForm = () => {};
+        const requestForm = async () => "";
+        const activateTab = tab => { activeTab = tab; };
+        const matchMedia = () => ({matches:false});
+        function exampleProperty() {
+            const data = blankProperty();
+            data.site = {address:"지도 물건", parcels:[{area_m2:100}]};
+            return data;
+        }
+        const request = async path => {
+            if (path === "/api/import-xls") {
+                return ["1안", "2안"].map(scenario => {
+                    const data = exampleProperty();
+                    data.meta.scenario = scenario;
+                    return data;
+                });
+            }
+            if (path === "/api/admin/map/cases/map-1") return exampleProperty();
+            assert.match(path, /^\/api\/preset\?/);
+            const data = exampleProperty();
+            Object.assign(data.meta, {project_key:"sample", scenario:"원본"});
+            return data;
+        };
         const reportError = (id, error) => { throw error; };
         const calls = [];
         let autofillPayload;
@@ -589,9 +701,10 @@ def test_studio_client_regressions(server, defect, script):
                 autofillPayload = payload;
                 const found = blankProperty();
                 found.meta.asset_type = payload.asset_type;
-                return {...found, site:{address:payload.address, parcels:[]}};
+                return {...found, site:{address:payload.address, parcels:[{area_m2:100}]}};
             }
             if (path === "/api/compare") return [{scenario:"예시", yields:{}}];
+            if (failAnalysis) throw new Error("analysis failed");
             return {costs:{}, annual:{}, yields:{}, exit:{}};
         };
         function seed() {
@@ -606,12 +719,16 @@ def test_studio_client_regressions(server, defect, script):
             return record;
         }
     """
+    _, map_script = _request(server, "GET", "/studio-map.js")
+    map_open = map_script[map_script.index("async function openProperty("):
+                          map_script.index("function refreshMarkers(")]
     client = (
-        section("function node(", "function status(")
-        + section("function initialRevenue(", "function schedule(")
+        map_open
+        + section("function node(", "function status(")
+        + section("function initialRevenue(", "function numeric(")
         + section("function renderTrade(", "function renderDistrict(")
         + section('$("assets").onchange', '$("scheme").onchange')
-        + section('$("add-scenario").onclick', '$("import-xls").onclick')
+        + section('$("add-scenario").onclick', '$("autofill").onclick')
         + section('$("autofill").onclick', '$("pdf").onclick')
         + section("function openEntryLink(", "install(blankProperty());\nnationwideMap")
         + "\ninstall(blankProperty());\n"

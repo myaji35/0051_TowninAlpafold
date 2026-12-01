@@ -320,13 +320,11 @@ ul{padding:0;margin:0;list-style:none}
     </fieldset>
     <label>사업방식<select id="scheme"><option value="develop">신축 개발</option><option value="remodel">리모델링</option><option value="hold">보유·운영</option></select></label>
     <button id="autofill" class="primary">공공데이터 불러오기</button>
-    <button id="save">물건 저장</button>
     <p id="register-status" class="status muted" role="status"></p>
   </div>
-  <label class="muted">예시 물건 불러오기<select id="preset"><option value="">예시 선택</option><!--PRESETS--></select></label>
   <button id="import-xls">자료표 엑셀(.xls) 올리기</button>
   <input id="xls-file" type="file" accept=".xls" hidden>
-  <div><div class="heading"><h3>등록한 물건</h3><button id="add-scenario">안 추가</button></div><ul id="saved"></ul><p id="saved-empty" class="muted">등록한 물건이 없습니다.</p></div>
+  <div><div class="heading"><h3>등록한 물건 <small id="save-status" class="muted" role="status"></small></h3><button id="add-scenario">안 추가</button></div><ul id="saved"></ul><p id="saved-empty" class="muted">등록한 물건이 없습니다.</p></div>
 </section>
 <section class="panel analysis" aria-labelledby="analysis-heading">
   <div class="heading"><h2 id="analysis-heading">물건분석</h2><!--PDF_CONTROL--></div>
@@ -379,7 +377,7 @@ ul{padding:0;margin:0;list-style:none}
   <section id="business-panel" class="flow" role="tabpanel" aria-labelledby="business-tab" tabindex="0" hidden>
     <section id="analysis-empty" class="block flow">
       <h3>주소를 넣으면 바로 분석합니다</h3>
-      <div><button id="example">예시 물건 불러오기</button></div>
+      <div><button id="example">전국 지도에서 예시 물건 보기</button></div>
     </section>
     <div id="business-results" class="flow" hidden>
       <dl class="summary-strip" id="summary-strip" aria-label="사업성 요약" hidden></dl>
@@ -432,6 +430,7 @@ ul{padding:0;margin:0;list-style:none}
   <div class="flow" id="variables" hidden></div>
 </section>
 </main>
+<template id="preset-groups"><!--PRESETS--></template>
 <script type="application/json" id="map-preset-data"><!--MAP_PRESETS--></script>
 <script src="<!--BASE-->/studio-map.js"></script>
 <script>
@@ -521,8 +520,15 @@ function blankProperty() {
   };
 }
 
+const presetGroups = new Map();
+for (const group of $("preset-groups").content.querySelectorAll("optgroup")) {
+  const names = Array.from(group.children, option => option.value);
+  for (const name of names) presetGroups.set(name, names);
+}
+
 let nationwideMap;
 let property, baseline, preset = "", selected = null, result = null;
+let autosave = false;
 let timer, revision = 0, loadVersion = 0, comparisonVersion = 0, pdfVersion = 0;
 let records = [];
 try { records = JSON.parse(localStorage.getItem(storageKey) || "[]"); }
@@ -610,7 +616,9 @@ function invalidatePdf() {
   if ($("pdf")) $("pdf").disabled = false;
   status("pdf-status", "");
 }
-function install(data, choice = "", original = null, {keepMap = false} = {}) {
+function install(data, choice = "", original = null, {
+  keepMap = false, save = !choice && selected === null
+} = {}) {
   loadVersion++;
   property = copy(data);
   if (!keepMap && activeTab === $("map-tab") && (property.site.address || property.site.parcels.length)) {
@@ -626,7 +634,8 @@ function install(data, choice = "", original = null, {keepMap = false} = {}) {
   $("address").value = property.site.address;
   assetControls.forEach(control => control.checked = control.value === property.meta.asset_type);
   $("scheme").value = property.meta.scheme;
-  $("preset").value = choice;
+  autosave = save;
+  status("save-status", "");
   invalidatePdf();
   status("register-status", "");
   renderAnalysis(null);
@@ -642,8 +651,7 @@ function renderComparison() {
 async function loadComparison() {
   comparisonRows = [];
   const version = ++comparisonVersion;
-  const group = $("preset").selectedOptions[0]?.parentElement;
-  const names = group?.tagName === "OPTGROUP" ? Array.from(group.children, option => option.value) : [];
+  const names = presetGroups.get(preset) || [];
   const projectKey = records.find(record => record.id === selected)?.property.meta.project_key;
   const scenarios = projectKey ? records.filter(record => record.property.meta.project_key === projectKey) : [];
   const jobs = [];
@@ -689,6 +697,36 @@ async function loadComparison() {
     if (version === comparisonVersion) reportError("comparison-status", error);
   }
 }
+function addressKey(address) {
+  return address.trim().replace(/\s+/g, " ");
+}
+function matchingRecord(data, candidates = records) {
+  const address = addressKey(data.site.address);
+  const scenario = data.meta.scenario || "";
+  return candidates.find(item => addressKey(item.address) === address &&
+    (item.property.meta.scenario || "") === scenario);
+}
+function saveAnalyzedProperty() {
+  if (!property.site.address.trim() || $("address").value.trim() !== property.site.address.trim()) return;
+  const existing = records.find(item => item.id === selected) || matchingRecord(property) ||
+    (!property.meta.scenario && records.find(item => addressKey(item.address) === addressKey(property.site.address)));
+  const record = projectRecord(copy(property), existing?.id, preset, copy(baseline));
+  const existingMeta = existing?.property.meta;
+  if (existingMeta?.project_key && !record.property.meta.project_key) {
+    const {project_key, scenario} = existingMeta;
+    Object.assign(record.property.meta, {project_key, scenario});
+    Object.assign(record.baseline.property.meta, {project_key, scenario});
+  }
+  const next = existing ? records.map(item => item.id === record.id ? record : item) : [record, ...records];
+  if (!persist(next)) return;
+  Object.assign(property.meta, record.property.meta);
+  baseline = copy(record.baseline);
+  selected = record.id;
+  autosave = false;
+  showSaved();
+  renderComparison();
+  status("save-status", "저장됨");
+}
 function schedule() {
   clearTimeout(timer);
   const version = ++revision;
@@ -701,9 +739,14 @@ function schedule() {
   }
   status("analysis-status", "계산 중…");
   timer = setTimeout(async () => {
+    if (version !== revision) return;
     try {
+      const analysisTask = post("/api/analyze", property).then(data => {
+        if (version === revision && autosave) saveAnalyzedProperty();
+        return data;
+      });
       const [analysis, form] = await Promise.allSettled([
-        post("/api/analyze", property), requestForm(JSON.stringify(property))
+        analysisTask, requestForm(JSON.stringify(property))
       ]);
       if (version !== revision) return;
       if (analysis.status === "rejected") throw analysis.reason;
@@ -724,11 +767,23 @@ function schedule() {
       renderAnalysis(null);
       reportError("analysis-status", error);
     }
-  }, 300);
+  }, autosave ? 1000 : 300);
 }
 function edit(update) {
   loadVersion++;
+  const before = JSON.stringify(property);
   update();
+  if (JSON.stringify(property) !== before) {
+    if (preset && selected === null && !autosave) {
+      // The edited example becomes an independent registration.
+      for (const data of [property, baseline.property]) {
+        delete data.meta.project_key;
+        delete data.meta.scenario;
+      }
+    }
+    autosave = true;
+    status("save-status", "");
+  }
   schedule();
 }
 
@@ -1202,7 +1257,10 @@ $("new").onclick = () => {
   nationwideMap?.show();
   $("address").focus();
 };
-$("reset").onclick = () => install(baseline.property, baseline.preset, baseline);
+$("reset").onclick = () => {
+  const save = selected !== null && JSON.stringify(property) !== JSON.stringify(baseline.property);
+  install(baseline.property, baseline.preset, baseline, {save});
+};
 $("address").oninput = () => {
   loadVersion++;
   invalidatePdf();
@@ -1218,7 +1276,13 @@ $("address").onchange = () => {
   const address = $("address").value.trim();
   if (address === property.site.address) return;
   edit(() => {
-    if (!preset && property.meta.project_name === property.site.address) property.meta.project_name = "";
+    if (addressKey(address) !== addressKey(property.site.address)) {
+      selected = null;
+      preset = "";
+      delete property.meta.project_key;
+      delete property.meta.scenario;
+    }
+    if (property.meta.project_name === property.site.address) property.meta.project_name = "";
     if (property.site.source) {
       property.site = {address, parcels:property.site.parcels.filter(parcel => parcel.source === "수기")};
       property.building = {floors:[]};
@@ -1230,7 +1294,10 @@ $("address").onchange = () => {
     for (const parcel of property.site.parcels) {
       if (parcel.source === "수기") parcel.lot = lotFromAddress(address);
     }
+    baseline = copy({property, preset});
   });
+  showSaved();
+  renderComparison();
   renderVariables();
   renderAnalysis(null);
 };
@@ -1254,26 +1321,6 @@ $("scheme").onchange = () => {
     }
   });
   renderVariables();
-};
-$("save").onclick = () => {
-  const address = $("address").value.trim();
-  if (!address) {
-    status("register-status", "주소를 입력해 주세요.", true);
-    $("address").focus();
-    return;
-  }
-  const id = selected ?? newId();
-  const name = projectName(property, address);
-  const data = copy(property);
-  data.meta.project_name = name;
-  const record = {id, name, address, property:data, preset, baseline};
-  const next = selected ? records.map(item => item.id === id ? record : item) : [record, ...records];
-  if (!persist(next)) return;
-  property.meta.project_name = name;
-  selected = id;
-  showSaved();
-  renderComparison();
-  status("register-status", "물건을 저장했습니다.");
 };
 $("add-scenario").onclick = () => {
   if (!$("address").value.trim()) {
@@ -1329,14 +1376,24 @@ $("xls-file").onchange = async () => {
   const version = loadVersion;
   try {
     const items = await request("/api/import-xls", {method:"POST", body:file});
-    const key = "project-" + newId();
+    if (!items.length) return;
+    await Promise.all([
+      new Promise(resolve => setTimeout(resolve, 1000)),
+      ...items.map(data => post("/api/analyze", data))
+    ]);
+    const remaining = [...records];
     const imported = items.map((data, index) => {
-      data.meta.project_key = key;
       data.meta.scenario ||= (index + 1) + "안";
-      return projectRecord(data);
+      const existing = matchingRecord(data, remaining);
+      if (existing) remaining.splice(remaining.indexOf(existing), 1);
+      return projectRecord(data, existing?.id);
     });
-    if (!imported.length || !persist([...imported, ...records])) return;
-    if (version === loadVersion) {
+    const key = records.find(record => record.id === imported[0].id)?.property.meta.project_key
+      || "project-" + newId();
+    for (const record of imported) record.property.meta.project_key = key;
+    if (!persist([...imported, ...remaining])) return;
+    const openImported = version === loadVersion;
+    if (openImported) {
       selected = imported[0].id;
       install(imported[0].property);
     } else {
@@ -1344,25 +1401,16 @@ $("xls-file").onchange = async () => {
     }
     showSaved();
     status("register-status", imported.length + "개 안을 저장했습니다.");
+    if (openImported) status("save-status", "저장됨");
   } catch (error) {
     reportError("register-status", error);
   } finally {
     $("import-xls").disabled = false;
   }
 };
-$("preset").onchange = async () => {
-  return loadPreset($("preset").value);
-};
 async function loadPreset(choice) {
   const version = ++loadVersion;
-  if (!choice) {
-    preset = "";
-    renderComparison();
-    invalidatePdf();
-    return;
-  }
-  $("preset").value = preset;
-  status("register-status", "프리셋을 불러오는 중입니다.");
+  status("register-status", "예시 물건을 불러오는 중입니다.");
   try {
     const data = await request("/api/preset?" + new URLSearchParams({name:choice}));
     if (version !== loadVersion) return;
@@ -1374,10 +1422,10 @@ async function loadPreset(choice) {
   }
 }
 $("example").onclick = () => {
-  const choice = $("preset").options[1]?.value;
-  if (choice) loadPreset(choice);
+  $("map-show-properties").checked = true;
+  activateTab($("map-tab"));
+  nationwideMap?.refreshProperties();
 };
-$("example").disabled = !$("preset").options[1];
 $("autofill").onclick = () => autofill();
 async function autofill({keepMap = false} = {}) {
   const address = $("address").value.trim();
@@ -1403,7 +1451,8 @@ async function autofill({keepMap = false} = {}) {
     const hasParcels = found.site.parcels.length > 0;
     if (!hasParcels) found.site.parcels = property.site.parcels;
     if (!found.building.floors.length) found.building.floors = property.building.floors;
-    install({...property, ...found, operation:property.operation, acquisition:property.acquisition}, preset, null, {keepMap});
+    const data = {...property, ...found, operation:property.operation, acquisition:property.acquisition};
+    install(data, preset, null, {keepMap, save:autosave || !preset || selected !== null});
     showSaved();
     status("register-status", hasParcels
       ? "공공데이터를 불러왔습니다." : "조회한 자료에 토지 면적이 없습니다. 직접 입력해 주세요.");
