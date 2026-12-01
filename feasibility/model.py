@@ -7,6 +7,8 @@ from pathlib import Path
 from types import UnionType
 from typing import Literal, Mapping, Union, get_args, get_origin
 
+from .registry import registry_evidence
+
 @dataclass
 class Meta:
     project_name: str
@@ -339,9 +341,12 @@ def load_property(path_or_dict):
             raise ValueError("exit.cap_rate: 0보다 커야 합니다.")
     if operation.expense_rate is not None and operation.monthly_expense is not None:
         raise ValueError("operation: 월 운영비 또는 운영비율 중 하나를 입력하세요.")
-    return Property(
+    registry = data.get("registry")
+    prop = Property(
         meta, site, building, _read(Acquisition, data.get("acquisition"), "acquisition"),
         construction, financing, operation, exit_plan, _read(Declared, _optional_block(data, "declared"), "declared"),
-        _validate(data.get("registry"), str | None, "registry"), input_dir,
+        None if isinstance(registry, dict) else _validate(registry, str | None, "registry"), input_dir,
         _validate(_optional_block(data, "references"), dict, "references"),
     )
+    prop.registry_summary = registry_evidence(registry)
+    return prop

@@ -446,6 +446,9 @@ def building_register(pnu, *, refresh=False):
                             above_floors=_integer(title.get("grndFlrCnt")),
                             below_floors=_integer(title.get("ugrndFlrCnt")))
         title_values.update({name: title.get(field) or None for name, field in BUILDING_EXTRA_TEXT_FIELDS.items()})
+        violation = title.get("violBldYn") or title.get("violBldYnNm")
+        if violation not in (None, ""):
+            title_values["violation"] = {"Y": "위반건축물", "N": "위반 표시 없음"}.get(str(violation), violation)
         title_values["structure"] = title_values["structure"] or title.get("etcStrct") or None
         title_values.update({name: _number(title.get(field)) for name, field in BUILDING_EXTRA_MEASUREMENTS.items()})
         title_values.update({name: _integer(title.get(field)) for name, field in BUILDING_EXTRA_COUNTS.items()})

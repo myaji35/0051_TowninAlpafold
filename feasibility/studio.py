@@ -250,6 +250,13 @@ legend{padding:0 .25rem;font-weight:750}
 .summary-strip > div + div{border-inline-start:1px solid var(--line)}
 .summary-strip dt{font-weight:600}
 .summary-strip dd{margin:0;font-variant-numeric:tabular-nums}
+.ledger-card h3,.ledger-card h4{margin:0}
+.ledger-badge{display:inline-block;border:1px solid var(--line);border-radius:var(--radius);padding:.1rem .45rem;font-size:.78rem;color:var(--muted)}
+.ledger-badge[data-state=ok]{background:var(--soft);color:var(--accent)}
+.ledger-badge[data-state=partial]{border-color:currentColor;color:#784700}
+.ledger-card table td{text-align:left}
+.ledger-card a{color:var(--accent)}
+#registry-file{max-width:100%}
 #business-form{display:block;width:100%;max-width:100%;min-width:0;height:12rem;border:0;background:var(--surface)}
 .table-scroll{min-width:0;max-width:100%;overflow-x:auto}
 .table-scroll th,.table-scroll td{white-space:nowrap}
@@ -369,6 +376,11 @@ ul{padding:0;margin:0;list-style:none}
     </fieldset>
     <label>사업방식<select id="scheme"><option value="develop">신축 개발</option><option value="remodel">리모델링</option><option value="hold">보유·운영</option></select></label>
     <button id="autofill" class="primary">공공데이터 불러오기</button>
+    <label for="registry-file">등기부등본 PDF 첨부(선택)</label>
+    <input id="registry-file" type="file" accept=".pdf,application/pdf" aria-describedby="registry-help registry-status">
+    <p id="registry-help" class="muted">인터넷등기소에서 내려받은 글자 PDF · 최대 20MB</p>
+    <p id="registry-status" class="status muted" role="status" hidden></p>
+    <button id="registry-remove" type="button" hidden>등기부 요약 삭제</button>
     <p id="register-status" class="status muted" role="status"></p>
   </div>
   <button id="import-xls">자료표 엑셀(.xls) 올리기</button>
@@ -379,6 +391,7 @@ ul{padding:0;margin:0;list-style:none}
   <div class="heading"><h2 id="analysis-heading">물건분석</h2><!--PDF_CONTROL--></div>
   <div role="tablist" aria-label="물건분석">
     <button role="tab" id="business-tab" aria-controls="business-panel" aria-selected="true">사업성</button>
+    <button role="tab" id="records-tab" aria-controls="records-panel" aria-selected="false" tabindex="-1">공적 장부</button>
     <button role="tab" id="trades-tab" aria-controls="trades-panel" aria-selected="false" tabindex="-1">주변 실거래 시세</button>
     <button role="tab" id="district-tab" aria-controls="district-panel" aria-selected="false" tabindex="-1">상권분석</button>
     <button role="tab" id="permitting-tab" aria-controls="permitting-panel" aria-selected="false" tabindex="-1">용도변경·인허가</button>
@@ -408,6 +421,10 @@ ul{padding:0;margin:0;list-style:none}
       </section>
       <section class="block flow"><h3>검산 경고</h3><ul class="flow" id="warnings"></ul></section>
     </div>
+  </section>
+  <section id="records-panel" class="flow" role="tabpanel" aria-labelledby="records-tab" tabindex="0" hidden>
+    <p id="records-status" class="status muted" role="status" hidden></p>
+    <div id="records-content" class="flow"><!--LEDGERS--></div>
   </section>
   <section id="trades-panel" class="block flow" role="tabpanel" aria-labelledby="trades-tab" tabindex="0" hidden>
     <p id="trades-state">운영자가 실거래 자료를 준비하면 표시됩니다</p>
@@ -647,6 +664,7 @@ function install(data, choice = "", original = null, {
   autosave = save;
   status("save-status", "");
   invalidatePdf();
+  status("registry-status", "");
   status("register-status", "");
   renderAnalysis(null);
   renderVariables();
@@ -1058,7 +1076,34 @@ function initializeStudioView() {
   window.addEventListener("hashchange", restoreStudioView);
 }
 
+let recordsRequest = "";
+async function renderRecords() {
+  const body = JSON.stringify({
+    site: {pnu: property.site.pnu},
+    building: property.building,
+    references: property.references,
+    registry: property.registry
+  });
+  if (body === recordsRequest) return;
+  recordsRequest = body;
+  $("records-content").replaceChildren();
+  status("records-status", "장부 자료를 표시하는 중입니다.");
+  try {
+    const page = await request("/api/ledgers", {
+      method:"POST", headers:{"Content-Type":"application/json"}, body
+    });
+    if (body !== recordsRequest) return;
+    $("records-content").innerHTML = page.html;
+    status("records-status", "");
+  } catch (error) {
+    if (body !== recordsRequest) return;
+    recordsRequest = "";
+    reportError("records-status", error);
+  }
+}
 function showActivePanel() {
+  if (activeTab?.id === "records-tab") renderRecords();
+  $("registry-remove").hidden = property.registry?.status !== "ok";
   const empty = !$("address").value.trim() && !property.site.parcels.length;
   $("analysis-empty").hidden = !empty;
   $("business-results").hidden = empty;
@@ -1322,6 +1367,8 @@ $("address").onchange = () => {
       preset = "";
       delete property.meta.project_key;
       delete property.meta.scenario;
+      delete property.registry;
+      status("registry-status", "");
     }
     if (property.meta.project_name === property.site.address) property.meta.project_name = "";
     if (property.site.source) {
@@ -1402,6 +1449,38 @@ $("add-scenario").onclick = () => {
   install(clone);
   showSaved();
   status("register-status", clone.meta.scenario + "을 저장했습니다.");
+};
+$("registry-file").onchange = async () => {
+  const control = $("registry-file");
+  const file = control.files[0];
+  control.value = "";
+  if (!file) return;
+  if (file.size > 20 * 1024 * 1024) {
+    status("registry-status", "등기부 PDF는 20MB 이하여야 합니다.", true);
+    return;
+  }
+  const version = loadVersion;
+  control.disabled = true;
+  status("registry-status", "등기부 PDF에서 장부 항목을 읽는 중입니다.");
+  try {
+    const summary = await request("/api/registry", {
+      method:"POST", headers:{"Content-Type":"application/pdf"}, body:file
+    });
+    if (version !== loadVersion) return;
+    edit(() => property.registry = summary);
+    status("registry-status", "등기부 요약을 물건에 반영했습니다.");
+  } catch (error) {
+    if (version === loadVersion) reportError("registry-status", error);
+  } finally {
+    if ($("registry-status").textContent === "등기부 PDF에서 장부 항목을 읽는 중입니다.") {
+      status("registry-status", "물건 정보가 바뀌었습니다. 등기부 PDF를 다시 선택해 주세요.", true);
+    }
+    control.disabled = false;
+  }
+};
+$("registry-remove").onclick = () => {
+  edit(() => delete property.registry);
+  status("registry-status", "등기부 요약을 삭제했습니다.");
 };
 $("import-xls").onclick = () => $("xls-file").click();
 $("xls-file").onchange = async () => {
@@ -1495,6 +1574,7 @@ async function autofill() {
     if (!hasParcels) found.site.parcels = property.site.parcels;
     if (!found.building.floors.length) found.building.floors = property.building.floors;
     const data = {...property, ...found, operation:property.operation, acquisition:property.acquisition};
+    if (addressKey(property.site.address) !== addressKey(found.site.address)) delete data.registry;
     install(data, preset, null, {save:autosave || !preset || selected !== null});
     showSaved();
     status("register-status", hasParcels

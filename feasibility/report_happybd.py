@@ -7,6 +7,8 @@ from pathlib import Path
 
 from .calc import calculate
 from .fetch import cached_trade_prices, property_trade_code
+from .ledgers import render_ledgers
+from .registry import registry_evidence
 from .model import load_property
 from .pdf import print_pdf
 from .render_form import CSS, _man as form_man, _num as form_num, _won as form_won, form_content
@@ -45,6 +47,9 @@ def public_property(data):
         return value
 
     result = clean(data)
+    registry = registry_evidence(data.get("registry"), include_masks=False)
+    if registry:
+        result["registry"] = registry
     for index, loan in enumerate((result.get("financing") or {}).get("tranches", []), 1):
         if isinstance(loan, dict):
             loan["name"] = f"대출 {index}"
@@ -286,6 +291,7 @@ def render_report(data, result=None, *, number, evaluated_at=None, comparison=()
         _section("주변 실거래 시세", _trades(result["trade_comparison"])),
         _section("상권분석", _district(result["district"])),
         _section("용도변경·인허가 판정", _permitting(result["permitting"], result["lodging_review"])),
+        _section("공적 장부 근거", render_ledgers(data, report=True)),
         _section("검산 경고와 확인 필요 사항", f'<div class="checks">{warnings}</div>'),
         _section("자료 출처·조회 시각과 면책", sources), "</body></html>",
     ])

@@ -126,6 +126,7 @@ def test_studio_analysis_tabs_and_evaluation_dialog(server):
     assert all(f'id="{id_}"' in map_view for id_ in ("map-filters", "nationwide-map", "map-ranks"))
     assert tabs == [
         ("business-panel", "사업성"),
+        ("records-panel", "공적 장부"),
         ("trades-panel", "주변 실거래 시세"),
         ("district-panel", "상권분석"),
         ("permitting-panel", "용도변경·인허가"),
@@ -962,3 +963,105 @@ def test_map_case_data_requires_operator(map_server, tmp_path):
     assert marker["name"] == prop["meta"]["project_name"] and marker["id"] == number
     status, body = _request(map_server, "GET", endpoint + "/" + number, headers=auth)
     assert status == 200 and json.loads(body) == prop
+
+
+@pytest.mark.parametrize(("body", "headers", "message"), [
+    (b"%PDF invalid", {}, "올바른 등기부 PDF"),
+    (b"", {}, "올바른 등기부 PDF"),
+    (b"%PDF-", {"Content-Length": str(web.MAX_PDF_BYTES + 1)}, "20MB"),
+])
+def test_registry_upload_rejects_invalid_body(server, monkeypatch, body, headers, message):
+    def unexpected(_body):
+        pytest.fail("invalid upload reached the parser")
+
+    monkeypatch.setattr(web.registry, "parse_registry_pdf", unexpected)
+    status, response = _request(server, "POST", "/feasibility/api/registry", body, headers)
+    assert status == 400 and message in json.loads(response)["error"]
+
+
+def test_registry_upload_masking_checks_and_no_file(server, monkeypatch, capsys):
+    from pathlib import Path
+
+    fixture = Path(__file__).parent / "fixtures" / "feasibility" / "registry_sample_678-8.txt"
+    body = b"%PDF-1.7 fixture"
+    text = fixture.read_text() + "\n채권자 가상별 900101-1234567 010-1234-5678"
+
+    def extract(argv, **kwargs):
+        assert argv == ["pdftotext", "-layout", "-enc", "UTF-8", "-", "-"]
+        assert kwargs["input"] == body
+        return SimpleNamespace(stdout=text.encode())
+
+    monkeypatch.setattr(web.registry.subprocess, "run", extract)
+    path = "/feasibility/api/registry"
+    assert _request(server, "POST", path, body, {"Sec-Fetch-Site": "cross-site"})[0] == 403
+    status, response = _request(server, "POST", path, body)
+    assert status == 200 and "홍○○" in response
+    assert json.loads(response)["summary"]["live_mortgage_total"] == 9_600_000_000
+    for value in ("가상별", "홍길동", "991399", "900101-1234567", "010-1234-5678", "주식회사가짜은행"):
+        assert value not in response
+    assert not list(server.output_root.parent.iterdir())
+    assert capsys.readouterr() == ("", "")
+    prop = _preset(OFFICE)
+    prop["registry"] = json.loads(response)
+    result = analyze(prop)
+    assert {"C12", "C13", "C14"} <= {row["code"] for row in result["warnings"]}
+    assert result["costs"] == analyze(_preset(OFFICE))["costs"]
+
+    code, html_response = _post(server, "/feasibility/api/ledgers", prop)
+    page = json.loads(html_response)["html"]
+    assert code == 200 and "홍○○" in page and "14,200,000,000원" in page
+    assert "말소되지 않은 권리" in page and "9,600,000,000원" in page
+    restriction_row = (
+        "<td>말소되지 않은 처분제한(가압류·가처분·압류·경매)</td>"
+        "<td>1건 (가압류 1건 · 가처분 0건 · 압류 0건 · 경매개시결정 0건)</td>"
+    )
+    assert restriction_row in page
+
+    from feasibility.report_happybd import render_report
+
+    report = render_report(prop, number="HBD-20261201-001")
+    assert "<h2>공적 장부 근거</h2>" in report and "9,600,000,000원" in report
+    assert restriction_row in report
+    assert "최신 등기부등본 원문" in report
+    assert all(value not in report for value in ("홍○○", "홍길동", "010-1234-5678"))
+
+
+def test_registry_upload_scanned_pdf(server, monkeypatch):
+    monkeypatch.setattr(web.registry.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(stdout=b"\f\n"))
+    status, response = _request(server, "POST", "/api/registry", b"%PDF-1.7")
+    assert status == 400 and json.loads(response)["error"] == "글자 추출이 안 되는 스캔본입니다"
+
+
+def test_public_ledger_cards_render_lookup_references_and_valid_pnu(server):
+    _, studio = _request(server, "GET", "/studio")
+    assert "등기부등본 PDF 첨부(선택)" in studio
+    assert "주소로 공공데이터를 불러오면 장부 자료가 채워집니다" in studio
+    assert 'href="https://www.iros.go.kr"' in studio
+    assert "토지이음에서 원문 보기" not in studio
+
+    prop = _preset(OFFICE)
+    pnu = "1168010100106780008"
+    prop["site"]["pnu"] = pnu
+    prop["building"]["total_area_m2"] = 9_999
+    source = {"kind": "공공", "status": "ok", "fetched_at": "2026-12-01T11:55:00+09:00"}
+    prop["references"] = {
+        "building_title": {"total_area_m2": 1_234, "above_floors": 3, "below_floors": 0},
+        "building_extra": {"structure": "철근콘크리트", "violation": "위반건축물", "source": source},
+        "building_floors": [{"name": "1층", "use": "업무시설", "area_m2": 354}],
+        "land_parcel": {"lot": "678-8", "land_category": "대", "official_price_per_m2": 12_000, "year": 2026},
+        "land_extra": {"road_frontage": "광대로", "source": source},
+        "land_use": {"designations": [{"name": name, "conflict": "포함"} for name in
+                                      ("일반상업지역", "방화지구", "지구단위계획구역", "<기타>")], "source": source},
+    }
+    code, response = _post(server, "/feasibility/api/ledgers", prop)
+    html = json.loads(response)["html"]
+    assert code == 200
+    assert html.count('data-state="ok"') == 2 and 'data-state="error"' in html
+    for label in ("1,234㎡", "0층", "철근콘크리트", "위반건축물 표시", "층별개요", "공시지가 기준연도",
+                  "2026년", "일반상업지역", "방화지구", "지구단위계획구역", "&lt;기타&gt;", source["fetched_at"]):
+        assert label in html
+    assert "9,999" not in html
+    assert ('target="_blank" rel="noopener" href="https://www.eum.go.kr/web/ar/lu/luLandDet.jsp'
+            f'?isNoScr=script&amp;mode=search&amp;pnu={pnu}"') in html
+    prop["site"]["pnu"] = pnu + '" onclick="alert(1)'
+    assert "토지이음에서 원문 보기" not in _post(server, "/api/ledgers", prop)[1]

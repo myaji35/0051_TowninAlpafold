@@ -13,13 +13,14 @@ from threading import Thread
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 from uuid import uuid4
 
-from . import import_xls
+from . import import_xls, registry
 from .admin_happybd import HappyBDAdmin
 from .autofill import autofill
 from .calc import calculate
 from .cli import generate
 from .district import district_data
 from .fetch import CACHE_DIR
+from .ledgers import render_ledgers
 from .map_data import MapData, parse_bbox, property_location
 from .model import load_property
 from .render_form import render_form
@@ -311,7 +312,7 @@ def _studio_page(presets, base_path, *, operator=False, preview=False):
     return (STUDIO_PAGE.replace("<!--BASE-->", base_path).replace("<!--OPERATOR-->", controls)
             .replace("<!--PREVIEW-->", banner if preview else "")
             .replace("<!--PDF_CONTROL-->", pdf).replace("<!--PRESETS-->", options)
-            .replace("<!--MAP_PRESETS-->", markers))
+            .replace("<!--MAP_PRESETS-->", markers).replace("<!--LEDGERS-->", render_ledgers({})))
 
 
 def _autofill_property(data):
@@ -500,6 +501,8 @@ class ReviewHandler(HappyBDAdmin, BaseHTTPRequestHandler):
         data = self._json_body()
         if data is None:
             return
+        if path == "/api/ledgers":
+            return self._json(200, {"html": render_ledgers(data)})
         if path == "/api/compare":
             names = data.get("presets")
             presets = _presets(self.server.presets_dir)
@@ -536,6 +539,23 @@ class ReviewHandler(HappyBDAdmin, BaseHTTPRequestHandler):
             return self._bytes(200, FILE_TYPES["html"], page)
         return self._json(200, analyze(data) if path == "/api/analyze" else _autofill_property(data))
 
+    def _registry_post(self):
+        lengths = self.headers.get_all("Content-Length", [])
+        if (self.headers.get("Transfer-Encoding") or len(lengths) != 1
+                or not re.fullmatch(r"[0-9]{1,8}", lengths[0]) or int(lengths[0]) > MAX_PDF_BYTES):
+            return self._json(400, {"error": "등기부 PDF는 20MB 이하여야 합니다."})
+        length = int(lengths[0])
+        body = self.rfile.read(length)
+        if len(body) != length or not body.startswith(b"%PDF-"):
+            return self._json(400, {"error": "올바른 등기부 PDF를 선택해 주세요."})
+        try:
+            evidence = registry.parse_registry_pdf(body)
+        except Exception:
+            return self._json(400, {"error": "등기부 PDF를 읽을 수 없습니다."})
+        if evidence["status"] != "ok":
+            return self._json(400, {"error": evidence["reason"]})
+        return self._json(200, evidence)
+
     def _import_xls_post(self):
         lengths = self.headers.get_all("Content-Length", [])
         if (self.headers.get("Transfer-Encoding") or len(lengths) != 1
@@ -567,9 +587,11 @@ class ReviewHandler(HappyBDAdmin, BaseHTTPRequestHandler):
                 return self._admin_route("POST", path)
             if path == "/generate" and self._admin_enabled and not self._admin_authorized():
                 return self._json(403, {"error": "정식 평가서는 의뢰 시 제공(1건 30만원)"})
+            if path == "/api/registry":
+                return self._registry_post()
             if path == "/api/import-xls":
                 return self._import_xls_post()
-            if path in ("/api/analyze", "/api/form", "/api/autofill", "/api/compare"):
+            if path in ("/api/analyze", "/api/form", "/api/autofill", "/api/compare", "/api/ledgers"):
                 return self._studio_post(path)
             query = parse_qs(request.query, keep_blank_values=True, max_num_fields=10, errors="strict")
             address = query.get("address", [""])[0].strip()

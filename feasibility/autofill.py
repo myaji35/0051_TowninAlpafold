@@ -162,10 +162,11 @@ def autofill(address, assumptions=None, *, refresh=False):
         title_status = {"status": "error", "reason": register["unavailable"]["title"]}
     elif "title" in register and register.get("status") in ("ok", "partial"):
         title_status = {"status": "ok", "reason": None}
-    _copy_fields(building, {**register, **register.get("title", {}), **title_status},
-                 ("total_area_m2", "coverage_pct", "far_pct", "footprint_m2",
-                  "main_use", "approval_date", "above_floors", "below_floors"))
-    building_extra_fields = (*fetch.BUILDING_EXTRA_TEXT_FIELDS, *fetch.BUILDING_EXTRA_MEASUREMENTS,
+    title_fields = ("total_area_m2", "coverage_pct", "far_pct", "footprint_m2",
+                    "main_use", "approval_date", "above_floors", "below_floors")
+    register_title = register.get("title", {})
+    _copy_fields(building, {**register, **register_title, **title_status}, title_fields)
+    building_extra_fields = ("violation", *fetch.BUILDING_EXTRA_TEXT_FIELDS, *fetch.BUILDING_EXTRA_MEASUREMENTS,
                              *fetch.BUILDING_EXTRA_COUNTS)
     data = {
         "meta": {"project_name": address},
@@ -175,7 +176,9 @@ def autofill(address, assumptions=None, *, refresh=False):
                        "land_use": {"designations": deepcopy(uses.get("designations", [])), "source": _source(uses)},
                        "land_extra": {**{field: land.get(field) for field in fetch.LAND_EXTRA_FIELDS},
                                       "source": _source(land)},
-                       "building_extra": {**{field: register.get("title", {}).get(field) for field in building_extra_fields},
+                       "building_title": {field: building[field] for field in title_fields if field in building},
+                       "building_floors": deepcopy(register.get("floors", [])),
+                       "building_extra": {**{field: register_title.get(field) for field in building_extra_fields},
                                           "source": _source({**register, **title_status})},
                        "lookup_status": {label: _source(result) for label, result in (
                            ("주소", located), ("토지특성", land), ("토지이용계획", uses),

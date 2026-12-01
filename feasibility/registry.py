@@ -266,3 +266,80 @@ def parse_registry(path):
     if not any(parsed[key] for key in ("gap", "eul", "title")):
         return {**parsed, "status": "error", "reason": "등기부 항목 미확보"}
     return {**parsed, "status": "ok", "reason": None, "source": source}
+
+
+def parse_registry_pdf(body):
+    """Read a text PDF from stdin so the uploaded bytes never become a file."""
+    try:
+        result = subprocess.run(
+            ["pdftotext", "-layout", "-enc", "UTF-8", "-", "-"],
+            input=body, capture_output=True, check=True, timeout=30,
+        )
+        text = result.stdout.decode("utf-8")
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return {"status": "error", "reason": "등기부 텍스트 추출 실패"}
+    if not text.strip():
+        return {"status": "error", "reason": "글자 추출이 안 되는 스캔본입니다"}
+    return registry_evidence({**parse_registry_text(text), "status": "ok"}) or {
+        "status": "error", "reason": "등기부 항목 미확보",
+    }
+
+
+def registry_evidence(data, *, include_masks=True):
+    """Select structured registry evidence safe for JSON, checks and publication."""
+    if not isinstance(data, dict) or data.get("status") != "ok":
+        return None
+
+    def matching(value, pattern):
+        return value if isinstance(value, str) and re.fullmatch(pattern, value) else None
+
+    def amount(value):
+        return value if type(value) in (int, float) and 0 <= value < float("inf") else None
+
+    def rows(value):
+        return (row for row in value if isinstance(row, dict)) if isinstance(value, list) else ()
+
+    title_source = data.get("title")
+    title_source = title_source if isinstance(title_source, dict) else {}
+    title = {
+        "lot": matching(title_source.get("lot"), r"(?:산)?[0-9]{1,4}(?:-[0-9]{1,4})?"),
+        "land_category": matching(title_source.get("land_category"), LAND_CATEGORY),
+        "area_m2": amount(title_source.get("area_m2")),
+        "total_area_m2": amount(title_source.get("total_area_m2")),
+    }
+    title = {key: value for key, value in title.items() if value is not None}
+    purposes = {*PURPOSES, "기타 등기", *(re.sub(r"(설정|변경)$", "", item) + "말소" for item in PURPOSES)}
+    prepared = {}
+    for section in ("gap", "eul"):
+        prepared[section] = []
+        for row in rows(data.get(section)):
+            rank = matching(row.get("rank"), r"[0-9]{1,5}(?:-[0-9]{1,5})?")
+            if rank is None:
+                continue
+            holders = row.get("holders")
+            safe = {
+                "rank": rank,
+                "purpose": matching(row.get("purpose"), r"[가-힣 ]{1,16}"),
+                "receipt_date": matching(row.get("receipt_date"), r"[0-9]{4}-[0-9]{2}-[0-9]{2}|불명"),
+                "cause_date": matching(row.get("cause_date"), r"[0-9]{4}-[0-9]{2}-[0-9]{2}"),
+                "cause": row.get("cause") if row.get("cause") in CAUSES else None,
+                "max_claim": amount(row.get("max_claim")),
+                "trade_price": amount(row.get("trade_price")),
+                "holders": [matching(name, r"[가-힣A-Za-z]○{1,30}") or "○○○"
+                            for name in holders] if include_masks and isinstance(holders, list) else [],
+            }
+            if safe["purpose"] not in purposes:
+                safe["purpose"] = "기타 등기"
+            target = matching(row.get("target_rank"), r"[0-9]{1,5}(?:-[0-9]{1,5})?")
+            if target:
+                safe["target_rank"] = target
+            prepared[section].append(safe)
+    if not (title or prepared["gap"] or prepared["eul"]):
+        return None
+    sections = data.get("sections_read")
+    return {
+        **prepared, "status": "ok", "source": "인터넷등기소 등기부등본 PDF",
+        "sections_read": [key for key in ("title", "gap", "eul") if isinstance(sections, list) and key in sections],
+        "kind": data.get("kind") if data.get("kind") in ("land", "building") else None,
+        "title": title, "summary": _summarize(*(_live_rows(prepared[key]) for key in ("gap", "eul"))),
+    }
