@@ -556,6 +556,43 @@ def test_prefetch_presets_fetches_each_known_district_once(monkeypatch):
         assert.equal(property.meta.scenario, undefined);
         assert.equal($("saved").children[0].children[0].attrs["aria-current"], "false");
     """),
+    ("asset-chip-selection-and-display-precision", """
+        $("assets").onclick({target:assetControls[1]});
+        assert.equal(property.references.assumption_sources["meta.asset_type"], "수기");
+        property.references.ledger_estimates = {
+            source:"추정", construction_cost:9000000,
+            hotel_conversion:{area_m2:460, cost_per_pyeong:3500000},
+            operations:{hotel:{rooms:9}, office:{area_m2:460}},
+        };
+        $("assets").onchange({target:assetControls[0]});
+        assert.equal(property.meta.asset_type, "hotel");
+        assert.equal(property.operation.revenue.rooms, 9);
+        assert.equal(property.meta.scheme, "remodel");
+        assert.equal($("scheme").value, "remodel");
+        assert.equal(property.construction.cost_per_pyeong, 3500000);
+        assert.equal(property.construction.area_m2, 460);
+        assert.equal(property.references.assumption_sources["construction.area_m2"], "추정");
+
+        const parent = new Element("div");
+        let stored = 12501;
+        const field = () => parent.children.at(-1).children[0].children[0].children.at(-1);
+        const setMoney = numeric(parent, "금액", stored, value => stored = value, moneyInput);
+        assert.equal(field().value, "1");
+        setMoney(15501);
+        assert.equal(field().value, "2");
+        assert.equal(stored, 12501);
+        field().value = "1.55";
+        field().valueAsNumber = 1.55;
+        field().validity = {valid:true};
+        field().input();
+        field().change();
+        assert.equal(field().value, "2");
+        assert.equal(stored, 15500);
+        numeric(parent, "면적", 12.1, () => {}, areaInput);
+        assert.equal(field().value, "12.10");
+        numeric(parent, "비율", .045, () => {}, rateInput);
+        assert.equal(field().value, "4.50");
+    """),
     ("comparison", """
         seed();
         $("add-scenario").onclick();
@@ -683,7 +720,10 @@ def test_studio_client_regressions(server, defect, script):
         const assert = require("node:assert/strict");
         class Element {
             constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; }
-            classList = Object.assign(new Set(), {remove(value) { this.delete(value); }});
+            classList = Object.assign(new Set(), {
+                remove(value) { this.delete(value); },
+                toggle(value, force) { if (force) this.add(value); else this.delete(value); },
+            });
             focus(options) { this.focused = options; }
             scrollIntoView(options) { this.scrolled = options; }
             append(...children) { this.children.push(...children); }
@@ -790,10 +830,10 @@ def test_studio_client_regressions(server, defect, script):
         + map_search
         + section("function node(", "function status(")
         + section("function initialRevenue(", "function numeric(")
+        + section("function numeric(", "const derivedControls")
         + section("let activeTab = tabs[0];", "function renderTrade(")
         + section("function renderTrade(", "function renderDistrict(")
-        + section('$("assets").onchange', '$("scheme").onchange')
-        + section('$("add-scenario").onclick', '$("autofill").onclick')
+        + section('$("assets").onchange', '$("autofill").onclick')
         + section('$("autofill").onclick', '$("pdf").onclick')
         + section("function openEntryLink(", "install(blankProperty());\nnationwideMap")
         + "\nnationwideMap = {show: () => mapShows++, refreshProperties() {}};"

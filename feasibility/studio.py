@@ -589,6 +589,25 @@ function setAssumption(data, path, value, source) {
   if (value == null) delete data.references.assumption_sources[path];
   else data.references.assumption_sources[path] = source;
 }
+function hotelConversion(data) {
+  return data.meta.asset_type === "hotel" ? data.references?.ledger_estimates?.hotel_conversion : null;
+}
+function applyConstructionDefaults(data, put, manualArea = false, convertHold = true) {
+  const ledger = data.references.ledger_estimates;
+  const conversion = hotelConversion(data);
+  if (conversion && convertHold && data.meta.scheme === "hold") {
+    setAssumption(data, "meta.scheme", "remodel", ledger.source);
+  }
+  const remodel = data.meta.scheme === "remodel" && conversion;
+  put("construction.cost_per_pyeong", remodel ? conversion.cost_per_pyeong :
+    data.meta.scheme === "develop" ? ledger.construction_cost : 0);
+  if (remodel && !manualArea) {
+    delete data.construction.area_pyeong;
+    put("construction.area_m2", conversion.area_m2);
+  } else if (!manualArea && data.references.assumption_sources["construction.area_m2"] === ledger.source) {
+    put("construction.area_m2", null);
+  }
+}
 function applyLedgerDefaults(data, previous, preserve, sameAddress) {
   const ledger = data.references?.ledger_estimates;
   if (!ledger) return data;
@@ -601,6 +620,12 @@ function applyLedgerDefaults(data, previous, preserve, sameAddress) {
     if (keep(path)) setAssumption(data, path, assumptionValue(previous, path), "수기");
     else setAssumption(data, path, value, source);
   };
+  const assetPath = "meta.asset_type";
+  if (previousSources[assetPath] === "수기") {
+    setAssumption(data, assetPath, previous.meta.asset_type, "수기");
+  } else if (ledger.asset_type) {
+    data.meta.asset_type = ledger.asset_type;
+  }
   if (previousSources["meta.scheme"] === "수기" || (preserve && !previous.references?.ledger_estimates)) {
     setAssumption(data, "meta.scheme", previous.meta.scheme, "수기");
   } else if (ledger.values["meta.scheme"]) {
@@ -615,7 +640,10 @@ function applyLedgerDefaults(data, previous, preserve, sameAddress) {
     }
   }
   data.construction = preserve ? {...previous.construction} : {};
-  put("construction.cost_per_pyeong", data.meta.scheme === "develop" ? ledger.construction_cost : 0);
+  const areaPath = "construction.area_m2";
+  const manualArea = keep(areaPath) || keep("construction.area_pyeong") || data.construction.area_pyeong != null;
+  if (!manualArea && previousSources[areaPath] === source) delete data.construction.area_m2;
+  applyConstructionDefaults(data, put, manualArea);
   const keepFinancing = preserve && previous.financing && (previous.references?.ledger_estimates ||
     previous.financing.tranches.length);
   data.financing = keepFinancing ? copy(previous.financing) : {tranches:[{name:"담보대출"}]};
@@ -625,10 +653,14 @@ function applyLedgerDefaults(data, previous, preserve, sameAddress) {
     put("financing.tranches.0.interest_rate", ledger.values["financing.tranches.0.interest_rate"]);
   }
   data.operation = preserve ? copy(previous.operation) : {revenue:initialRevenue(data.meta.asset_type)};
+  const switchingKind = (data.meta.asset_type === "hotel") !== (previous.meta.asset_type === "hotel");
+  if (switchingKind) data.operation.revenue = initialRevenue(data.meta.asset_type);
   if (data.operation.revenue.kind !== "sale") {
     for (const [field, value] of Object.entries(ledger.operations[data.meta.asset_type])) {
       const path = field === "expense_rate" ? "operation.expense_rate" : "operation.revenue." + field;
-      if (field !== "expense_rate" || data.operation.monthly_expense == null) put(path, value);
+      if (field === "expense_rate" && data.operation.monthly_expense != null) continue;
+      if (switchingKind && path.startsWith("operation.revenue.")) setAssumption(data, path, value, source);
+      else put(path, value);
     }
   }
   data.exit = preserve && previous.exit ? {...previous.exit} : {};
@@ -966,7 +998,7 @@ function numeric(parent, label, value, update, options = {}) {
     slider.value = displayed;
   };
   const displayValue = digits == null ? value => Number(value.toPrecision(14))
-    : new Intl.NumberFormat("en", {useGrouping:false, maximumFractionDigits:digits}).format;
+    : new Intl.NumberFormat("en", {useGrouping:false, minimumFractionDigits:digits, maximumFractionDigits:digits}).format;
   const setValue = stored => {
     field.value = stored == null ? "" : displayValue(stored / scale);
     setRange(stored == null ? min : stored / scale);
@@ -991,7 +1023,7 @@ function numeric(parent, label, value, update, options = {}) {
   });
   field.required = true;
   slider.addEventListener("input", () => {
-    field.value = slider.value;
+    field.value = displayValue(slider.valueAsNumber);
     edit(() => changeValue(slider.valueAsNumber * scale));
   });
   if (options.refresh) slider.addEventListener("change", renderVariables);
@@ -1001,7 +1033,7 @@ function numeric(parent, label, value, update, options = {}) {
   });
   return setValue;
 }
-const moneyInput = {scale:1e4, extent:100, sliderStep:1};
+const moneyInput = {scale:1e4, extent:100, sliderStep:1, digits:0};
 const rateInput = {scale:.01, max:100, sliderStep:.01, digits:2};
 const areaInput = {extent:1000, sliderStep:.1, digits:2};
 const derivedControls = [];
@@ -1095,7 +1127,7 @@ function renderVariables() {
     ? construction.area_pyeong * squareMetresPerPyeong : property.meta.scheme === "develop" ? floorArea() : 0), value => {
     delete construction.area_pyeong;
     construction.area_m2 = value;
-  }, areaInput);
+  }, {...areaInput, path:"construction.area_m2"});
 
   const funds = fieldset("자금조달");
   financing.tranches.forEach((loan, index) => {
@@ -1153,6 +1185,17 @@ function renderVariables() {
   if (property.meta.asset_type === "hotel") {
     const rooms = revenue.rooms ?? revenueRows().reduce((sum, floor) => sum + (floor.rooms || 0), 0);
     numeric(operations, "객실수 (실)", rooms, value => revenue.rooms = value, {step:1, sliderStep:1, path:"operation.revenue.rooms"});
+    const conversion = hotelConversion(property);
+    if (conversion) {
+      if (property.references.assumption_sources["operation.revenue.rooms"] === "추정") {
+        operations.append(node("p", conversion.basis, "muted"));
+      }
+      operations.append(button("용도변경·인허가 탭에서 검토하기", () => {
+        const tab = $("permitting-tab");
+        activateTab(tab);
+        tab.focus();
+      }));
+    }
     numeric(operations, "객단가 (만원)", revenue.adr ?? 0, value => revenue.adr = value, {...moneyInput, path:"operation.revenue.adr"});
     numeric(operations, "가동률 (%)", revenue.occupancy ?? 0, value => revenue.occupancy = value, {...rateInput, path:"operation.revenue.occupancy"});
     numeric(operations, "운영비율 (%)", operation.expense_rate ?? (operation.monthly_expense == null ? 0 : null), value => {
@@ -1592,9 +1635,11 @@ $("address").onchange = () => {
       property.site = {address, parcels:property.site.parcels.filter(parcel => parcel.source === "수기")};
       property.building = {floors:[]};
     }
-    const schemeSource = property.references?.assumption_sources?.["meta.scheme"];
+    const sources = property.references?.assumption_sources;
     delete property.references;
-    if (schemeSource === "수기") setAssumption(property, "meta.scheme", property.meta.scheme, "수기");
+    for (const path of ["meta.asset_type", "meta.scheme"]) {
+      if (sources?.[path] === "수기") setAssumption(property, path, assumptionValue(property, path), "수기");
+    }
     result = null;
     property.site.address = address;
     property.meta.project_name = projectName(property);
@@ -1629,22 +1674,38 @@ $("assets").onchange = event => {
         }
       }
     }
-    property.meta.asset_type = asset;
+    setAssumption(property, "meta.asset_type", asset, "수기");
+    if (switchingKind && ledger?.hotel_conversion) {
+      updateConstructionDefaults();
+      $("scheme").value = property.meta.scheme;
+    }
   });
   renderVariables();
+};
+$("assets").onclick = event => {
+  if (!assetControls.includes(event.target) || event.target.value !== property.meta.asset_type ||
+      property.references?.assumption_sources?.["meta.asset_type"] === "수기") return;
+  edit(() => setAssumption(property, "meta.asset_type", event.target.value, "수기"));
 };
 $("scheme").onchange = () => {
   edit(() => setScheme($("scheme").value));
   renderVariables();
 };
+function updateConstructionDefaults(convertHold = true) {
+  const ledger = property.references?.ledger_estimates;
+  if (!ledger) return;
+  const sources = property.references.assumption_sources;
+  const put = (path, value) => {
+    if (sources[path] !== "수기") setAssumption(property, path, value, ledger.source);
+  };
+  applyConstructionDefaults(property, put, sources["construction.area_m2"] === "수기" ||
+    property.construction.area_pyeong != null, convertHold);
+}
 function setScheme(scheme) {
   setAssumption(property, "meta.scheme", scheme, "수기");
   $("scheme").value = scheme;
-  const ledger = property.references?.ledger_estimates;
+  updateConstructionDefaults(false);
   const construction = property.construction;
-  if (ledger && property.references.assumption_sources["construction.cost_per_pyeong"] !== "수기") {
-    setAssumption(property, "construction.cost_per_pyeong", scheme === "develop" ? ledger.construction_cost : 0, ledger.source);
-  }
   if (scheme === "remodel" && construction.cost_per_pyeong && construction.area_m2 == null && construction.area_pyeong == null) {
     construction.area_m2 = floorArea();
   }
