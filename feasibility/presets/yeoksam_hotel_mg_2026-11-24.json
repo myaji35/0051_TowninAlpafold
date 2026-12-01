@@ -24,7 +24,10 @@
     "far_base_pct": 800,
     "far_limit_pct": 880,
     "height_base_m": 60,
-    "height_limit_m": 90
+    "height_limit_m": 90,
+    "latitude": 37.5003,
+    "longitude": 127.0365,
+    "source": {"latitude": "수기·근사", "longitude": "수기·근사"}
   },
   "building": {
     "floors": [
