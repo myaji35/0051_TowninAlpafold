@@ -100,10 +100,14 @@ def _specific_matches(text, aliases):
                                          for left, right, _ in hits)))
 
 
+def _zones(zoning):
+    text = "".join((zoning or "").split())
+    return _specific_matches(text, ((zone.removesuffix("지역"), zone) for zone in ZONE_PERMISSION))
+
+
 def zone_permission(zoning, address):
     """Return a preliminary permission row for every lodging business type."""
-    text = "".join((zoning or "").split())
-    matching = _specific_matches(text, ((zone.removesuffix("지역"), zone) for zone in ZONE_PERMISSION))
+    matching = _zones(zoning)
     if not matching:
         return {business: rule(ZONING_BASIS, status="조건부", condition="용도지역과 관할 조례 확인")
                 for business in LODGING_TYPES}
@@ -165,3 +169,56 @@ def special_zone_flags(designations):
             flags.append(rule("국토계획법 제52조·제54조", name=name,
                               message="지구단위계획 결정도·시행지침의 불허용도 확인"))
     return flags
+
+def conversion_review(zoning, address, current_uses, rooms, floor_room_areas, *, new_build=False):
+    """Review the proposed room count and gross floor area per room."""
+    known_zone = bool(_zones(zoning))
+    permissions = zone_permission(zoning, address)
+    changes = [use_change(use) for use in current_uses] or [use_change(None)]
+    procedures = {
+        "허가": "용도변경 허가", "신고": "용도변경 신고", "기재변경": "건축물대장 기재변경 여부 확인",
+        None: "현재 용도와 용도변경 절차 확인",
+    }
+    building_steps = (["신축 건축허가·신고 확인"] if new_build else
+                      list(dict.fromkeys(procedures[change["procedure"]] for change in changes)))
+    rows = []
+    for name, requirements in LODGING_TYPES.items():
+        permission = permissions[name]
+        status = permission["status"] if known_zone else "확인 필요"
+        notes = [permission["condition"]]
+        minimum = requirements["min_rooms"]
+        maximum = requirements["max_rooms"]
+        area = requirements["min_room_area_m2"]
+        if minimum or maximum:
+            limit = f"{minimum}~{maximum}실" if maximum else f"{minimum}실 이상"
+            notes.append(f"객실 기준 {limit}")
+            if rooms is None:
+                if status != "불가":
+                    status = "확인 필요"
+            elif rooms < minimum or (maximum and rooms > maximum):
+                status = "불가"
+                notes.append("계획 객실 수가 기준을 벗어남")
+        if area:
+            notes.append(f"객실당 {area}㎡ 이상")
+            if any(estimate < area for estimate in floor_room_areas):
+                status = "불가"
+                notes.append("층 전체 면적을 객실 수로 나눈 값이 기준 미달")
+            else:
+                if status == "가능":
+                    status = "조건부" if floor_room_areas else "확인 필요"
+                notes.append("도면에서 개별 객실 면적 확인")
+        if not new_build and any(change["procedure"] is None for change in changes) and status == "가능":
+            status = "확인 필요"
+        steps = list(building_steps)
+        if requirements["procedure"] == "등록":
+            steps.append("관광숙박업 사업계획 승인 여부 확인")
+        steps.append(f"{name} {requirements['procedure']}")
+        rows.append({
+            "name": name, "status": status, "notes": notes,
+            "basis": list(dict.fromkeys((permission["basis"], requirements["basis"], USE_CHANGE_BASIS)
+                                        if not new_build else
+                                        (permission["basis"], requirements["basis"], "건축법 제11조·제14조"))),
+            "procedures": steps, "facilities": requirements["required_facilities"],
+            "operator_requirements": requirements["operator_requirements"],
+        })
+    return rows

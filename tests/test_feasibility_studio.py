@@ -243,3 +243,29 @@ def test_compare_rejects_invalid_preset_lists(server, names):
 def test_compare_uses_studio_post_origin_check(server):
     names = ["mz_pagoda_remodel.json", "mz_pagoda_split-b.json"]
     assert _post(server, "/api/compare", {"presets": names}, {"Origin": "https://elsewhere.test"})[0] == 403
+
+
+def test_analyze_integrates_district_and_non_lodging_conversion(tmp_path, monkeypatch):
+    from feasibility import studio
+    from feasibility.district import DistrictData
+
+    report = tmp_path / "vacancy" / "1111010100" / "stores.json"
+    report.parent.mkdir(parents=True)
+    report.write_text(json.dumps({"items": [{
+        "bizesId": "1", "bizesNm": "지역 호텔", "indsLclsNm": "숙박", "lat": 37.5, "lon": 127.0,
+    }]}), encoding="utf-8")
+    monkeypatch.setattr(studio, "district_data", DistrictData(tmp_path))
+    data = _preset(OFFICE)
+    data["site"].update(latitude=37.5, longitude=127.0, zoning="일반상업지역")
+    data["building"]["main_use"] = "판매시설"
+    data["building"]["floors"][0].update(rooms=20, source={"current_use": ["업무시설"]})
+    result = analyze(data)
+
+    assert result["district"]["radii"][0]["nearest_lodging"] == [{"name": "지역 호텔", "distance_m": 0}]
+    review = result["lodging_review"]
+    assert review["title"] == "숙박 전환 시 인허가 검토"
+    assert review["rooms"] == 20
+    assert review["room_floors"][0]["gross_area_per_room_m2"] == data["building"]["floors"][0]["area_m2"] / 20
+    assert "업무시설" in review["current_uses"]
+    assert "용도변경 허가" in review["rows"][0]["procedures"]
+    assert {"학교 교육환경보호구역", "주차 설치 기준", "소방 및 피난 기준"} == set(review["site_checks"])

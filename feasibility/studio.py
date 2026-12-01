@@ -4,8 +4,10 @@ from math import isfinite
 
 from .calc import calculate, trade_comparison
 from .checks import check
+from .district import district_data
 from .model import load_property
 from .render import _field_source, _is_got
+from .rules.lodging import conversion_review, special_zone_flags
 
 
 def _public(record, field):
@@ -21,6 +23,43 @@ def _finite(value):
     elif isinstance(value, (list, tuple)):
         for item in value:
             _finite(item)
+
+
+def _lodging_review(prop):
+    building, site = prop.building, prop.site
+    revenue = prop.operation.revenue
+    current_uses = []
+    room_floors = []
+    override_rooms = 0
+    for floor in building.floors:
+        current = floor.source.get("current_use")
+        if isinstance(current, list):
+            current = " · ".join(value for value in current if isinstance(value, str))
+        current_uses.append(current.strip() if isinstance(current, str) and current.strip() else building.main_use)
+        override = floor.revenue
+        count = override.rooms if override and override.kind == "hotel" and override.rooms is not None else floor.rooms
+        if count and (not override or override.kind == "hotel"):
+            room_floors.append({"floor": floor.name, "rooms": count, "gross_area_per_room_m2": floor.area_m2 / count})
+            if override:
+                override_rooms += count
+    floor_rooms = sum(row["rooms"] for row in room_floors)
+    rooms = (revenue.rooms + override_rooms if revenue.kind == "hotel" and revenue.rooms is not None
+             else floor_rooms or None)
+    room_areas = [row["gross_area_per_room_m2"] for row in room_floors] if rooms == floor_rooms else []
+    new_build = prop.meta.scheme == "develop"
+    current_uses = list(dict.fromkeys(current_uses or [building.main_use]))
+    land_use = prop.references.get("land_use")
+    designations = land_use.get("designations") if isinstance(land_use, dict) else None
+    return {
+        "title": "숙박업 인허가 검토" if prop.meta.asset_type == "hotel" else "숙박 전환 시 인허가 검토",
+        "rooms": rooms, "room_floors": room_floors, "current_uses": current_uses,
+        "room_counts_differ": bool(room_floors) and rooms != floor_rooms,
+        "new_build": new_build,
+        "rows": conversion_review(site.zoning, site.parcel_address or site.address, current_uses, rooms,
+                                  room_areas, new_build=new_build),
+        "designations": special_zone_flags(designations) if isinstance(designations, list) else [],
+        "site_checks": ["학교 교육환경보호구역", "주차 설치 기준", "소방 및 피난 기준"],
+    }
 
 
 def analyze(data: dict) -> dict:
@@ -55,6 +94,9 @@ def analyze(data: dict) -> dict:
                 "purchase_unit_price": prop.acquisition.price / areas["land_pyeong"],
                 "exit_unit_price": result["exit"]["land_price_per_pyeong"],
             },
+            "district": district_data.summarize(site.latitude, site.longitude, pnu=site.pnu, lawd_cd=site.lawd_cd,
+                                                address=site.parcel_address or site.address),
+            "lodging_review": _lodging_review(prop),
             "permitting": {
                 "zoning": site.zoning,
                 "coverage_limit_pct": site.coverage_limit_pct,
@@ -128,10 +170,19 @@ dialog form{text-align:right}
 .chips input:focus-visible + span{outline:2px solid var(--accent);outline-offset:2px}
 .analysis > [role=tablist]{display:flex;flex-shrink:0;position:sticky;top:0;z-index:5;background:var(--canvas);gap:.35rem;overflow-x:auto;padding:.2rem .2rem .65rem;border-bottom:1px solid var(--line)}
 [role=tab]{flex:none}
-#district-items{list-style:disc;padding-inline-start:1.35rem}
+.district-meter{display:block;width:100%;accent-color:var(--accent)}
+.district-meter::-webkit-meter-optimum-value{background:var(--accent)}
+.analysis .review-table{overflow-wrap:anywhere}
+.review-table caption{text-align:left;font-weight:650;padding-block:.25rem}
+.review-table th,.review-table td{vertical-align:top}
+#lodging-review td{text-align:left}
+#lodging-inputs{margin:0}
+#lodging-inputs dt{font-weight:650}
+#lodging-inputs dd{margin:0 0 .3rem}
 main{display:grid;grid-template-columns:250px minmax(0,1fr) 310px;gap:1px;background:var(--line);min-height:0}
 .panel{background:var(--surface);min-width:0;padding:1.15rem;display:flex;flex-direction:column;gap:1rem}
 .analysis{background:var(--canvas)}
+@media(min-width:1024px){.analysis{padding-top:0}.analysis > [role=tablist]{padding-top:1.15rem}}
 @media(min-width:1024px){body{display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh}.panel{overflow:auto;overscroll-behavior:contain}}
 @media(min-width:1280px){main{grid-template-columns:300px minmax(0,1fr) 360px}}
 @media(max-width:1023px){main{grid-template-columns:minmax(0,1fr)}}
@@ -261,14 +312,25 @@ ul{padding:0;margin:0;list-style:none}
     <table id="trades-table" aria-label="토지 평당 실거래가 비교" hidden><tbody id="trades"></tbody></table>
   </section>
   <section id="district-panel" class="block flow" role="tabpanel" aria-labelledby="district-tab" tabindex="0" hidden>
-    <p><strong>준비 중</strong></p>
-    <ul id="district-items"><li>유동·배후 인구</li><li>업종 구성</li><li>경쟁 시설</li></ul>
+    <p id="district-state">물건 좌표를 먼저 확보해 주세요.</p>
+    <section id="district-results" class="flow" aria-label="반경별 업종과 경쟁 시설"></section>
   </section>
   <section id="permitting-panel" class="block flow" role="tabpanel" aria-labelledby="permitting-tab" tabindex="0" hidden>
     <p id="permitting-state" class="muted"></p>
     <table aria-label="인허가 한도와 계산값"><tbody id="permitting"></tbody></table>
     <ul id="permitting-warnings" class="flow"></ul>
-    <p>용도변경 가능 여부 · <strong>준비 중</strong></p>
+    <section id="lodging-review" class="flow" aria-labelledby="lodging-heading" hidden>
+      <h3 id="lodging-heading"></h3>
+      <p>입력값과 용도지역 기준의 예비 판정입니다. 관할 부서에서 조례와 시설 요건을 확인해 주세요.</p>
+      <dl id="lodging-inputs"></dl>
+      <table class="review-table">
+        <caption>숙박업 종류별 판정 및 절차</caption>
+        <thead><tr><th scope="col">숙박업 종류</th><th scope="col">예비 판정 및 근거 법령</th><th scope="col">필요 절차</th></tr></thead>
+        <tbody id="lodging-rows"></tbody>
+      </table>
+      <h3>현장 확인 필요</h3>
+      <ul id="lodging-checks"></ul>
+    </section>
   </section>
 </section>
 <section class="panel" aria-labelledby="variables-heading">
@@ -811,6 +873,109 @@ function renderTrade(comparison) {
   ]);
 }
 
+function reviewTable(caption, labels, rows) {
+  const table = node("table", null, "review-table");
+  const heading = node("tr");
+  labels.forEach(label => {
+    const cell = node("th", label);
+    cell.scope = "col";
+    heading.append(cell);
+  });
+  const head = node("thead");
+  head.append(heading);
+  const body = node("tbody");
+  rows.forEach(([label, ...values]) => {
+    const row = node("tr");
+    const cell = node("th", label);
+    cell.scope = "row";
+    row.append(cell);
+    values.forEach(value => {
+      const cell = node("td");
+      cell.append(value);
+      row.append(cell);
+    });
+    body.append(row);
+  });
+  table.append(node("caption", caption), head, body);
+  return table;
+}
+
+function renderDistrict(district) {
+  const state = $("district-state");
+  const results = $("district-results");
+  results.replaceChildren();
+  if (district?.status !== "available") {
+    const codes = district?.collection_codes || [];
+    state.textContent = district?.message || "물건 좌표를 먼저 확보해 주세요.";
+    if (district?.status === "uncollected") {
+      state.textContent += codes.length ? " · 수집 대상 법정동 코드 " + codes.join(", ")
+        : " · 지번 주소에서 법정동 코드 10자리를 확인해 해당 동의 상가 자료를 수집해 주세요.";
+    }
+    return;
+  }
+  state.textContent = "로컬 수집 상가 중 물건 좌표에서의 직선거리 기준";
+  district.radii.forEach(radius => {
+    const section = node("section", null, "flow");
+    section.append(node("h3", "반경 " + radius.radius_m + "m"),
+      reviewTable("상가 요약", ["항목", "수집 자료 기준"], [
+        ["전체 업소", num(radius.total) + "곳"],
+        ["음식 비중", percent(radius.food_share_pct)],
+        ["소매 비중", percent(radius.retail_share_pct)],
+        ["경쟁 숙박업소", num(radius.lodging_count) + "곳"]
+      ]));
+    [["대분류 상위 업종", radius.large], ["중분류 상위 업종", radius.medium]].forEach(([title, items]) => {
+      if (!items.length) return;
+      section.append(reviewTable(title, ["업종", "업소 수", "비중"], items.map(item => {
+        const share = node("div", percent(item.share_pct));
+        const meter = node("meter", null, "district-meter");
+        meter.max = 100;
+        meter.value = item.share_pct;
+        meter.setAttribute("aria-hidden", "true");
+        share.append(meter);
+        return [item.name, num(item.count) + "곳", share];
+      })));
+    });
+    if (radius.nearest_lodging.length) {
+      section.append(reviewTable("가까운 숙박업소 (최대 5곳)", ["상호", "거리"],
+        radius.nearest_lodging.map(item => [item.name, num(item.distance_m) + "m"])));
+    }
+    results.append(section);
+  });
+}
+
+function renderLodging(review) {
+  $("lodging-review").hidden = !review;
+  if (!review) return;
+  $("lodging-heading").textContent = review.title;
+  const inputs = [
+    ["현재 용도", review.new_build ? "신축 계획" : review.current_uses.map(use => use || "미확인").join(" · ")],
+    ["계획 객실 수", review.rooms == null ? "미확인" : num(review.rooms) + "실"],
+    ["층별 객실당 면적 추정 (층 전체 면적 ÷ 객실 수)", review.room_floors.map(floor =>
+      floor.floor + " " + num(floor.gross_area_per_room_m2) + "㎡").join(" · ") || "미산출"]
+  ];
+  if (review.room_counts_differ) {
+    inputs.push(["객실 수 확인", "계획 객실 수와 층별 합계가 달라 면적 추정값은 판정에 반영하지 않았습니다."]);
+  }
+  $("lodging-inputs").replaceChildren(...inputs.flatMap(([label, value]) => [node("dt", label), node("dd", value)]));
+  $("lodging-rows").replaceChildren(...review.rows.map(item => {
+    const row = node("tr");
+    const name = node("th", item.name);
+    name.scope = "row";
+    const decision = node("td");
+    decision.append(node("strong", item.status), node("p", item.notes.join(" · ")),
+      node("p", item.basis.join(" · "), "muted"));
+    const procedures = node("td");
+    procedures.append(node("p", item.procedures.join(" → ")), node("p", item.facilities),
+      node("p", item.operator_requirements, "muted"));
+    row.append(name, decision, procedures);
+    return row;
+  }));
+  $("lodging-checks").replaceChildren(...[
+    ...review.site_checks,
+    ...review.designations.map(flag => flag.name + " · " + flag.message + " · " + flag.basis)
+  ].map(check => node("li", check)));
+}
+
 function renderPermitting(data) {
   const permit = data?.permitting;
   $("permitting-state").textContent = permit ? "확보한 용도지역·한도 및 물건 계산값"
@@ -863,7 +1028,9 @@ function renderAnalysis(data) {
   showMap(data?.location ?? property.site);
   $("business-state").textContent = data ? "입력값과 확보한 자료를 바탕으로 계산한 결과입니다." : "사업성 계산값 미산출";
   renderTrade(data?.trade_comparison);
+  renderDistrict(data?.district);
   renderPermitting(data);
+  renderLodging(data?.lodging_review);
   const checks = data?.warnings || [];
   $("permitting-warnings").replaceChildren(...checks.filter(warning => ["C8", "C10"].includes(warning.code)).map(warningItem));
   const warnings = checks.map(warningItem);

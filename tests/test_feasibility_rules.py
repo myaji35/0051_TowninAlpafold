@@ -165,3 +165,28 @@ def test_lookup_extensions_are_versioned_and_stay_in_autofill_references(tmp_pat
     cached = fetch._read_cache(tmp_path / f"{pnu}.json")
     assert cached["land:v2"]["road_frontage"] == "중로각지"
     assert cached["building:v2"]["title"]["elevators_emergency"] is None
+
+
+def test_conversion_review_combines_zoning_room_limits_floor_area_and_procedures():
+    rows = {row["name"]: row for row in lodging.conversion_review(
+        "일반상업지역", "서울특별시 종로구", ["제2종근린생활시설", "운수시설"], 22, [18, 24],
+    )}
+    assert rows["소형호텔업"]["status"] == "가능"
+    assert rows["소형호텔업"]["procedures"][:2] == ["용도변경 허가", "용도변경 신고"]
+    assert rows["소형호텔업"]["procedures"][-1] == "소형호텔업 등록"
+    assert rows["의료관광호텔업"]["status"] == "불가"
+    assert any("면적" in note and "미달" in note for note in rows["의료관광호텔업"]["notes"])
+    assert rows["가족호텔업"]["status"] == "불가"
+    assert rows["일반숙박업"]["procedures"][-1] == "일반숙박업 신고"
+    assert lodging.USE_CHANGE_BASIS in rows["일반숙박업"]["basis"]
+
+
+def test_conversion_review_keeps_zoning_prohibitions_and_marks_missing_information():
+    unknown = lodging.conversion_review(None, "", [], None, [])
+    assert {row["status"] for row in unknown} == {"확인 필요"}
+    residential = {row["name"]: row for row in lodging.conversion_review(
+        "제2종일반주거지역", "", ["업무시설"], 30, [30],
+    )}
+    assert residential["일반숙박업"]["status"] == "불가"
+    assert residential["가족호텔업"]["status"] == "조건부"
+    assert any("개별 객실 면적" in note for note in residential["가족호텔업"]["notes"])
