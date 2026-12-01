@@ -97,14 +97,15 @@ class DistrictData:
         self._index = None
         self._lock = Lock()
 
-    def _files(self):
+    def _files(self, *, refresh=False):
         # Cache file bounds, including empty coordinate-less building reports.
         # Reuse unchanged bounds after restart and parse only new or modified reports.
         with self._lock:
-            if self._index is not None:
+            if self._index is not None and not refresh:
                 return self._index
-            saved = _json(self.cache)
-            previous = saved.get("files", {}) if isinstance(saved, dict) and saved.get("version") == 1 else {}
+            saved = _json(self.cache) if self._index is None else None
+            previous = (dict(self._index) if self._index is not None else
+                        saved.get("files", {}) if isinstance(saved, dict) and saved.get("version") == 1 else {})
             entries = {}
             for path in self.root.rglob("stores.json"):
                 try:

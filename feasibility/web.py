@@ -16,6 +16,9 @@ from .admin_happybd import HappyBDAdmin
 from .autofill import autofill
 from .calc import calculate
 from .cli import generate
+from .district import district_data
+from .fetch import CACHE_DIR
+from .map_data import MapData, parse_bbox, property_location
 from .model import load_property
 from .render_form import render_form
 from .studio import STUDIO_PAGE, _finite, analyze
@@ -277,12 +280,17 @@ def _studio_page(presets, base_path, *, operator=False, preview=False):
     }
     groups = {}
     options = []
+    map_presets = []
     for index, (name, path) in enumerate(presets.items(), 1):
         try:
-            meta = load_property(path).meta
+            prop = load_property(path)
+            meta = prop.meta
+            location = property_location(vars(prop.site)) or {"address": prop.site.address}
         except (OSError, ValueError):
-            meta = None
+            meta = location = None
         label = meta.scenario if meta and meta.scenario else labels.get(name, f"프리셋 {index}")
+        if location:
+            map_presets.append({**location, "id": name, "name": label})
         option = f'<option value="{html.escape(name)}">{html.escape(label)}</option>'
         if meta and meta.project_key:
             _, members = groups.setdefault(meta.project_key, (meta.project_name, []))
@@ -297,9 +305,11 @@ def _studio_page(presets, base_path, *, operator=False, preview=False):
     banner = '<p class="preview-banner">맛보기 분석 · 자동 계산 결과이며 정식 평가가 아닙니다</p>'
     pdf = ('<p>정식 평가서는 의뢰 시 제공(1건 30만원)</p>' if preview else
            '<button id="pdf">자료표 PDF 만들기</button>')
+    markers = json.dumps(map_presets, ensure_ascii=False).replace("<", r"\u003c")
     return (STUDIO_PAGE.replace("<!--BASE-->", base_path).replace("<!--OPERATOR-->", controls)
             .replace("<!--PREVIEW-->", banner if preview else "")
-            .replace("<!--PDF_CONTROL-->", pdf).replace("<!--PRESETS-->", options))
+            .replace("<!--PDF_CONTROL-->", pdf).replace("<!--PRESETS-->", options)
+            .replace("<!--MAP_PRESETS-->", markers))
 
 
 def _autofill_property(data):
@@ -338,6 +348,7 @@ class ReviewServer(ThreadingHTTPServer):
         self.base_path = f"/{base_path}" if base_path else ""
         self.public_origin = public_origin.rstrip("/") if public_origin else None
         data_root = Path(data_root).resolve()
+        self.map_data = MapData(district_data, CACHE_DIR)
         self.admin_token = os.environ.get("HAPPYBD_ADMIN_TOKEN") or None
         self.case_root = ((data_root.parent if data_root == DATA_ROOT.resolve() else data_root)
                           / "happybd" / "cases")
@@ -408,6 +419,21 @@ class ReviewHandler(HappyBDAdmin, BaseHTTPRequestHandler):
             page = _studio_page(_presets(self.server.presets_dir), self.server.base_path,
                                 operator=operator, preview=self._admin_enabled and not operator)
             return self._bytes(200, FILE_TYPES["html"], page.encode("utf-8"))
+        if path == "/studio-map.js":
+            script = Path(__file__).with_name("studio_map.js").read_bytes()
+            return self._bytes(200, "text/javascript; charset=utf-8", script)
+        if path == "/api/map/summary":
+            return self._json(200, self.server.map_data.summary())
+        if path == "/api/map/lodging":
+            try:
+                query = parse_qs(request.query, max_num_fields=10, keep_blank_values=True)
+                values = query.get("bbox", [])
+                if len(values) != 1:
+                    raise ValueError("지도 범위를 한 번 입력해 주세요.")
+                bbox = parse_bbox(values[0])
+            except ValueError as error:
+                return self._json(400, {"error": str(error)})
+            return self._json(200, self.server.map_data.lodging(bbox))
         if path == "/api/preset":
             try:
                 query = parse_qs(request.query, max_num_fields=10, errors="strict")

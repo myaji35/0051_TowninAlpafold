@@ -160,6 +160,7 @@ STUDIO_PAGE = r"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="studio-base" content="<!--BASE-->">
 <title>HappyBD · 부동산 물건 타당성 분석</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 :root{--ink:#172d3a;--muted:#586e7a;--accent:#176474;--line:#d7e4e8;--surface:#fff;--canvas:#edf4f6;--soft:#e6f2f3;--radius:.65rem}
 *{box-sizing:border-box}
@@ -252,6 +253,31 @@ ul{padding:0;margin:0;list-style:none}
 .warning.error{border-color:#a02a27;background:#fff0ef}
 .warning strong{color:#784700}
 .warning.error strong{color:#a02a27}
+
+.analysis:has(#map-tab[aria-selected=true]) > #analysis-status{display:none}
+#map-panel{--map-trade:#315eae;--map-lodging:#087962;--map-property:#a33b68;--map-uncollected:#838d92}
+#nationwide-map{width:100%;height:clamp(24rem,58vh,42rem);overflow:hidden;border:1px solid var(--line);border-radius:var(--radius);background:var(--soft)}
+#map-filters summary{cursor:pointer;font-weight:700}
+.map-filter-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.55rem;margin-top:.55rem}
+.map-legend{display:flex;flex-wrap:wrap;gap:.35rem .9rem;font-size:.8rem}
+.map-legend label{display:flex;align-items:center;gap:.25rem;font-weight:600}
+.map-legend input{width:auto;margin:0;accent-color:var(--accent)}
+.map-dot{width:.65rem;height:.65rem;border-radius:100%;background:var(--map-trade);flex:none}
+.map-dot.property{background:var(--map-property)}
+.map-dot.lodging{background:var(--map-lodging)}
+.map-dot.uncollected{background:var(--map-uncollected)}
+.map-note{display:flex;align-items:center;gap:.35rem}
+.map-ranks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.55rem}
+.map-ranks button{display:grid;gap:.2rem;width:100%;padding:.65rem;text-align:left;overflow-wrap:anywhere}
+.map-ranks .map-missing{color:var(--muted);background:var(--canvas)}
+#map-panel .map-pin{background:var(--map-property);color:white;border:2px solid white;border-radius:100%;min-width:1.75rem;min-height:1.75rem;padding:0 .25rem;box-shadow:0 2px 5px rgb(0 0 0 / .25)}
+.map-popup{display:grid;gap:.35rem;color:var(--ink)}
+#nationwide-map .maplibregl-popup-close-button{padding:0 .35rem}
+#nationwide-map .maplibregl-popup-content{padding:1.3rem .7rem .65rem}
+@media(max-width:540px){
+  #nationwide-map{height:60vh}
+  main:has(#map-tab[aria-selected=true]) .analysis{order:-1}
+}
 </style>
 </head>
 <body>
@@ -296,7 +322,8 @@ ul{padding:0;margin:0;list-style:none}
 <section class="panel analysis" aria-labelledby="analysis-heading">
   <div class="heading"><h2 id="analysis-heading">물건분석</h2><!--PDF_CONTROL--></div>
   <div role="tablist" aria-label="물건분석">
-    <button role="tab" id="business-tab" aria-controls="business-panel" aria-selected="true">사업성</button>
+    <button role="tab" id="map-tab" aria-controls="map-panel" aria-selected="true">전국 지도</button>
+    <button role="tab" id="business-tab" aria-controls="business-panel" aria-selected="false" tabindex="-1">사업성</button>
     <button role="tab" id="trades-tab" aria-controls="trades-panel" aria-selected="false" tabindex="-1">주변 실거래 시세</button>
     <button role="tab" id="district-tab" aria-controls="district-panel" aria-selected="false" tabindex="-1">상권분석</button>
     <button role="tab" id="permitting-tab" aria-controls="permitting-panel" aria-selected="false" tabindex="-1">용도변경·인허가</button>
@@ -304,7 +331,41 @@ ul{padding:0;margin:0;list-style:none}
   <p id="analysis-status" class="status muted" role="status"></p>
   <a id="pdf-link" target="_blank" rel="noopener" hidden>자료표 PDF 열기</a>
   <p id="pdf-status" class="status muted" role="status" hidden></p>
-  <section id="business-panel" class="flow" role="tabpanel" aria-labelledby="business-tab" tabindex="0">
+  <section id="map-panel" class="flow" role="tabpanel" aria-labelledby="map-tab" tabindex="0">
+    <details id="map-filters" class="block">
+      <summary>지역 선택·검색</summary>
+      <form id="map-search-form" class="map-filter-fields">
+        <label>시·도<select id="map-province"><option value="">전국</option></select></label>
+        <label>시군구<select id="map-district"><option value="">전체 시군구</option></select></label>
+        <label>주소·물건 검색<input id="map-search" type="search" list="map-property-options" placeholder="주소 또는 물건 이름" enterkeyhint="search"></label>
+        <datalist id="map-property-options"></datalist>
+      </form>
+    </details>
+    <fieldset class="map-legend">
+      <legend>지도 범례</legend>
+      <label><input id="map-show-properties" type="checkbox" checked><span class="map-dot property"></span>HappyBD 물건</label>
+      <label><input id="map-show-trades" type="checkbox" checked><span class="map-dot"></span>건물 통째 실거래 · 크기 거래 수 · 진하기 토지 평당가</label>
+      <label><input id="map-show-lodging" type="checkbox" checked><span class="map-dot lodging"></span>숙박업소 밀도 · 크기 업소 수</label>
+    </fieldset>
+    <div id="nationwide-map" role="region" aria-label="대한민국 전국 지도"></div>
+    <p class="muted map-note"><span class="map-dot uncollected"></span>수집된 지역만 표시 · 회색은 미수집</p>
+    <p id="map-status" class="status" role="status" hidden></p>
+    <p id="map-basemap-status" class="status" role="status" hidden></p>
+    <p id="map-lodging-status" class="status" role="status" hidden></p>
+    <section class="block flow" aria-labelledby="map-rank-heading">
+      <div class="heading">
+        <h2 id="map-rank-heading">상위 목록</h2>
+        <label>정렬<select id="map-sort">
+          <option value="lodging_count">숙박업소 수</option>
+          <option value="trade_count">통째 거래 수</option>
+          <option value="median_price_per_pyeong">중위 토지 평당가</option>
+        </select></label>
+      </div>
+      <p id="map-reference-date" class="muted"></p>
+      <ul id="map-ranks" class="map-ranks"></ul>
+    </section>
+  </section>
+  <section id="business-panel" class="flow" role="tabpanel" aria-labelledby="business-tab" tabindex="0" hidden>
     <section id="analysis-empty" class="block flow">
       <h3>주소를 넣으면 바로 분석합니다</h3>
       <div><button id="example">예시 물건 불러오기</button></div>
@@ -359,6 +420,8 @@ ul{padding:0;margin:0;list-style:none}
   <div class="flow" id="variables"></div>
 </section>
 </main>
+<script type="application/json" id="map-preset-data"><!--MAP_PRESETS--></script>
+<script src="<!--BASE-->/studio-map.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const assetControls = [...document.querySelectorAll('input[name="asset"]')];
@@ -446,6 +509,7 @@ function blankProperty() {
   };
 }
 
+let nationwideMap;
 let property, baseline, preset = "", selected = null, result = null;
 let timer, revision = 0, loadVersion = 0, comparisonVersion = 0, pdfVersion = 0;
 let records = [];
@@ -473,16 +537,20 @@ function projectRecord(data, id = newId(), choice = "", original = null) {
   return {id, name:projectName(data), address:data.site.address, property:data,
     preset:choice, baseline:original};
 }
+function openSaved(record) {
+  selected = record.id;
+  install(record.property, record.preset, record.baseline);
+  showSaved();
+}
 function showSaved() {
+  nationwideMap?.refreshProperties();
   $("saved").replaceChildren();
   $("saved-empty").hidden = records.length > 0;
   records.forEach(record => {
     const row = node("li");
     const name = projectName(record.property, record.address);
     const open = button(record.property.meta.scenario || name, () => {
-      selected = record.id;
-      install(record.property, record.preset, record.baseline);
-      showSaved();
+      openSaved(record);
     });
     open.setAttribute("aria-current", String(selected === record.id));
     if (record.property.meta.scenario) open.append(node("small", name, "muted"));
@@ -533,6 +601,9 @@ function invalidatePdf() {
 function install(data, choice = "", original = null) {
   loadVersion++;
   property = copy(data);
+  if (activeTab === $("map-tab") && (property.site.address || property.site.parcels.length)) {
+    activeTab = $("business-tab");
+  }
   property.construction ??= {};
   property.financing ??= {};
   property.financing.tranches ??= [];
@@ -890,6 +961,7 @@ function activateTab(tab) {
   activeTab = tab;
   showActivePanel();
   showForm();
+  if (tab === $("map-tab")) nationwideMap?.show();
 }
 tabs.forEach((tab, index) => {
   tab.addEventListener("click", () => activateTab(tab));
@@ -1108,6 +1180,7 @@ $("new").onclick = () => {
   activeTab = tabs[0];
   install(blankProperty());
   showSaved();
+  nationwideMap?.show();
   $("address").focus();
 };
 $("reset").onclick = () => install(baseline.property, baseline.preset, baseline);
@@ -1361,7 +1434,9 @@ if ($("pdf")) $("pdf").onclick = async () => {
   }
 };
 install(blankProperty());
+nationwideMap = typeof createNationwideMap === "function" ? createNationwideMap() : null;
 showSaved();
+nationwideMap?.show();
 </script>
 </body>
 </html>

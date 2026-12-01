@@ -1,4 +1,5 @@
 import json
+import os
 import re
 from io import BytesIO
 from types import SimpleNamespace
@@ -7,6 +8,9 @@ from urllib.parse import urlencode
 import pytest
 
 from feasibility import web
+from feasibility.district import DistrictData
+from feasibility.fetch import _trade_scope
+from feasibility.map_data import MapData
 from feasibility.studio import analyze
 
 HOTEL = "yeoksam_hotel_mg_2026-11-24.json"
@@ -109,11 +113,15 @@ def test_studio_analysis_tabs_and_evaluation_dialog(server):
     assert tablist is not None
     tabs = re.findall(r'<button role="tab"[^>]*aria-controls="([^"]+)"[^>]*>([^<]+)</button>', tablist[1])
     assert tabs == [
+        ("map-panel", "전국 지도"),
         ("business-panel", "사업성"),
         ("trades-panel", "주변 실거래 시세"),
         ("district-panel", "상권분석"),
         ("permitting-panel", "용도변경·인허가"),
     ]
+    assert re.search(r'id="map-tab"[^>]*aria-selected="true"', tablist[1])
+    assert re.search(r'id="business-tab"[^>]*aria-selected="false"', tablist[1])
+    assert re.search(r'<section id="business-panel"[^>]* hidden>', page)
     for panel, _ in tabs:
         assert re.search(rf'<section id="{panel}"[^>]*role="tabpanel"', page)
     business = page.split('<section id="business-panel"', 1)[1].split('<section id="trades-panel"', 1)[0]
@@ -550,3 +558,124 @@ def test_studio_comparison_table_scrolls_without_wrapped_cells(server):
     assert re.search(r'\.table-scroll\{[^}]*overflow-x:auto', page)
     assert re.search(r'\.table-scroll[^{}]*\bth\b[^{}]*\{[^}]*white-space:nowrap', page)
     assert re.search(r'<div class="table-scroll"[^>]*>\s*<table aria-label="안 비교"', page)
+
+
+@pytest.fixture
+def map_server(server, tmp_path):
+    server.map_data = MapData(DistrictData(tmp_path), tmp_path / "feasibility/cache")
+    return server
+
+
+def _write_map_fixture(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    previous = path.stat().st_mtime_ns if path.exists() else None
+    path.write_text(json.dumps(data), encoding="utf-8")
+    if previous is not None:
+        os.utime(path, ns=(previous + 1_000_000_000,) * 2)
+
+
+def test_map_summary_format_and_cache_invalidation(map_server, tmp_path, monkeypatch):
+    source = tmp_path / "vacancy/district/11110/stores.json"
+    lodging = {"bizesId": "a", "bizesNm": "숙박시설", "indsLclsNm": "숙박", "ldongNm": "장사동",
+               "lat": 37.57, "lon": 126.99}
+    other = {**lodging, "bizesId": "b", "indsLclsNm": "음식"}
+    _write_map_fixture(source, {"signguCd": "11110", "stdrYm": "202611", "items": [lodging, other]})
+    _write_map_fixture(tmp_path / "vacancy/runs/1111010100/stores.json",
+                       {"stdrYm": "202610", "items": [lodging]})
+    identifier, operation = _trade_scope("11110", 12)
+    trade_path = map_server.map_data.cache / f"{identifier}.json"
+    trade = {"date": "2026-11-28", "amount": 300_000_000, "land_area_m2": 99.174}
+
+    def write_trades(rows):
+        _write_map_fixture(trade_path, {operation: {
+            "status": "ok", "fetched_at": "2026-12-01T13:00:00+09:00", "trades": rows,
+        }})
+
+    def get_summary():
+        status, body = _request(map_server, "GET", "/feasibility/api/map/summary")
+        assert status == 200
+        return json.loads(body)
+
+    def jongno(summary):
+        return next(row for row in summary["districts"] if row["code"] == "11110")
+
+    write_trades([trade, {**trade, "amount": 900_000_000}])
+    first = get_summary()
+    assert first["as_of"] == "2026-12-01"
+    assert len({row["province"] for row in first["districts"]}) == 17
+    assert first["lodging_dongs"] == [{"code": "11110", "name": "장사동", "count": 1,
+                                      "lat": 37.57, "lon": 126.99}]
+    assert jongno(first) == {
+        "code": "11110", "province": "서울특별시", "district": "종로구",
+        "bounds": jongno(first)["bounds"], "lat": 37.57, "lon": 126.99,
+        "trade_count": 2, "median_price_per_pyeong": 20_000_000,
+        "lodging_count": 1, "store_count": 2, "trade_date": "2026-12-01", "store_date": "2026-11",
+    }
+    assert len(jongno(first)["bounds"]) == 4
+    assert next(row for row in first["districts"] if row["code"] == "11140")["store_count"] is None
+
+    def fail_aggregate(*args):
+        pytest.fail("unchanged data must reuse its cached summary")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(MapData, "_aggregate", fail_aggregate)
+        assert get_summary() == first
+        map_server.map_data = MapData(DistrictData(tmp_path), trade_path.parent)
+        assert get_summary() == first
+    write_trades([trade])
+    assert jongno(get_summary())["trade_count"] == 1
+    _write_map_fixture(source, {"signguCd": "11110", "stdrYm": "202612", "items": [lodging]})
+    updated = get_summary()
+    assert jongno(updated)["store_count"] == 1
+    assert jongno(updated)["store_date"] == "2026-12"
+    assert json.loads(map_server.map_data.summary_path.read_text())["summary"] == updated
+
+
+@pytest.mark.parametrize("query", ["", "bbox=", "bbox=1,2,3", "bbox=NaN,0,1,2",
+                                     "bbox=0,0,1,91", "bbox=3,0,2,1", "bbox=0,0,1,1&bbox=0,0,1,1"])
+def test_map_lodging_rejects_invalid_bbox(map_server, query):
+    status, body = _request(map_server, "GET", "/api/map/lodging?" + query)
+    assert status == 400
+    assert json.loads(body)["error"]
+
+
+def test_map_lodging_caps_results_and_only_returns_public_fields(map_server, tmp_path):
+    lodgings = [{"bizesId": str(index), "bizesNm": f"숙박 {index}", "indsMclsNm": "일반 숙박",
+                 "lat": 37.5, "lon": 127, "telephone": "비공개"} for index in range(2001)]
+    _write_map_fixture(tmp_path / "vacancy/11110/stores.json", [
+        {**lodgings[0], "bizesId": "outside", "lon": 129},
+        {**lodgings[0], "bizesId": "food", "indsMclsNm": "한식"},
+        *lodgings,
+    ])
+    status, body = _request(map_server, "GET", "/api/map/lodging?bbox=126,37,128,38")
+    assert status == 200
+    result = json.loads(body)
+    assert result["truncated"] is True
+    assert len(result["points"]) == 2000
+    assert result["points"][0] == {"name": "숙박 0", "lat": 37.5, "lon": 127}
+    assert all(set(point) == {"name", "lat", "lon"} for point in result["points"])
+
+
+def test_map_case_data_requires_operator(map_server, tmp_path):
+    map_server.admin_token = "operator-token"
+    map_server.case_root = tmp_path / "happybd/cases"
+    number = "HBD-20261201-001"
+    prop = _preset(HOTEL)
+    prop["meta"]["project_name"] = "지도 전용 비공개 의뢰 물건"
+    _write_map_fixture(map_server.case_root / number / "property.json", prop)
+    endpoint = "/feasibility/api/admin/map/cases"
+    for path in (endpoint, endpoint + "/" + number):
+        status, body = _request(map_server, "GET", path)
+        assert status == 401
+        assert prop["meta"]["project_name"] not in body
+    for path in ("/feasibility/studio", "/feasibility/api/map/summary", "/feasibility/api/map/lodging?bbox=126,37,128,38"):
+        status, body = _request(map_server, "GET", path)
+        assert status == 200 and prop["meta"]["project_name"] not in body
+    assert 'id="send-case"' not in _request(map_server, "GET", "/feasibility/studio")[1]
+    auth = {"Authorization": "Bearer " + map_server.admin_token}
+    status, body = _request(map_server, "GET", endpoint, headers=auth)
+    assert status == 200
+    marker, = json.loads(body)["cases"]
+    assert marker["name"] == prop["meta"]["project_name"] and marker["id"] == number
+    status, body = _request(map_server, "GET", endpoint + "/" + number, headers=auth)
+    assert status == 200 and json.loads(body) == prop

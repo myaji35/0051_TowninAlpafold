@@ -13,6 +13,7 @@ from threading import Lock
 from uuid import uuid4
 from weakref import WeakValueDictionary
 
+from .map_data import property_location
 from .report_happybd import KST, PRIVATE_VALUE, YIELDS, public_property, write_report_pdf
 from .studio import analyze
 
@@ -283,6 +284,22 @@ class HappyBDAdmin:
             return self._json(500, {"error": "평가서를 만들지 못했습니다"})
         return self._json(200, {"pdf": f"{self.server.base_path}/api/admin/cases/{number}/report.pdf"})
 
+    def _map_cases(self):
+        cases = []
+        root = self.server.case_root
+        if root.is_dir() and root.resolve() == root:
+            for path in sorted(root.iterdir()):
+                try:
+                    directory = self._case_dir(path.name, listing=True)
+                    prop = _read_json(directory / "property.json")
+                    location = property_location(prop["site"])
+                    if location:
+                        cases.append({**location, "id": directory.name,
+                                      "name": prop["meta"].get("project_name") or location["address"]})
+                except (OSError, ValueError, KeyError, RuntimeError, AttributeError, TypeError):
+                    continue
+        return self._json(200, {"cases": cases})
+
     def _admin_route(self, method, path):
         if not self._admin_enabled:
             return self._json(404, {"error": "요청 경로를 찾을 수 없습니다."})
@@ -295,6 +312,11 @@ class HappyBDAdmin:
             return self._json(401, {"error": "운영자 인증이 필요합니다."})
         parts = path.split("/")
         try:
+            if method == "GET" and path == "/api/admin/map/cases":
+                return self._map_cases()
+            if method == "GET" and parts[:5] == ["", "api", "admin", "map", "cases"] and len(parts) == 6:
+                directory = self._case_dir(parts[5], listing=True)
+                return self._json(200, _read_json(directory / "property.json"))
             if method == "POST" and path == "/api/admin/cases":
                 data = self._json_body()
                 return self._create_case(data) if data is not None else None
