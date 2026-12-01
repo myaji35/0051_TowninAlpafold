@@ -25,7 +25,7 @@ jobs:
   # ─────────────────────────────────────────────
   stdlib-tests:
     name: Stdlib Tests (ETL / Manifest / ReviewQueue / Batch)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
 
     steps:
@@ -55,7 +55,7 @@ jobs:
   # ─────────────────────────────────────────────
   pytest-suite:
     name: Pytest Suite (통합 진입점)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 8
     needs: stdlib-tests
 
@@ -82,7 +82,7 @@ jobs:
   # ─────────────────────────────────────────────
   catalog-validate:
     name: Catalog FK Validation
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 3
 
     steps:
@@ -106,7 +106,7 @@ jobs:
   # ─────────────────────────────────────────────
   pdf-render:
     name: PDF Render Tests (skipped — ISS-PDF_ENGINE 대기)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
 
     steps:
@@ -132,7 +132,7 @@ jobs:
   # ─────────────────────────────────────────────
   e2e-catalog:
     name: E2E Catalog Form (skipped — ISS-CATALOG_UI 대기)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
 
     steps:

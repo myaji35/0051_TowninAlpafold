@@ -10,7 +10,7 @@ on:
 jobs:
   verify:
     name: Verify (Playwright × 6 suites)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
 
     steps:
@@ -41,7 +41,7 @@ jobs:
 
   syntax-check:
     name: Syntax check (.mjs / .py)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
 
     steps:
@@ -70,7 +70,7 @@ jobs:
 
   secret-scan:
     name: Secret leak scan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 3
 
     steps:
