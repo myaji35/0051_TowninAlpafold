@@ -115,16 +115,22 @@ def test_studio_analysis_tabs_and_evaluation_dialog(server):
     tablist = re.search(r'<div role="tablist"[^>]*>(.*?)</div>', page, re.DOTALL)
     assert tablist is not None
     tabs = re.findall(r'<button role="tab"[^>]*aria-controls="([^"]+)"[^>]*>([^<]+)</button>', tablist[1])
+    nav = re.search(r'<nav class="studio-nav"[^>]*>(.*?)</nav>', page, re.DOTALL)
+    assert nav is not None
+    assert re.findall(r'<a [^>]*href="([^"]+)"[^>]*>([^<]+)</a>', nav[1]) == [
+        ("#map", "전국 지도"), ("#analysis", "물건 분석"),
+    ]
+    assert re.search(r'id="map-menu"[^>]*aria-current="page"', nav[1])
+    assert re.search(r'<main id="analysis-view"[^>]* hidden>', page)
+    map_view = page.split('<main id="map-panel"', 1)[1].split("</main>", 1)[0]
+    assert all(f'id="{id_}"' in map_view for id_ in ("map-filters", "nationwide-map", "map-ranks"))
     assert tabs == [
-        ("map-panel", "전국 지도"),
         ("business-panel", "사업성"),
         ("trades-panel", "주변 실거래 시세"),
         ("district-panel", "상권분석"),
         ("permitting-panel", "용도변경·인허가"),
     ]
-    assert re.search(r'id="map-tab"[^>]*aria-selected="true"', tablist[1])
-    assert re.search(r'id="business-tab"[^>]*aria-selected="false"', tablist[1])
-    assert re.search(r'<section id="business-panel"[^>]* hidden>', page)
+    assert re.search(r'id="business-tab"[^>]*aria-selected="true"', tablist[1])
     for panel, _ in tabs:
         assert re.search(rf'<section id="{panel}"[^>]*role="tabpanel"', page)
     business = page.split('<section id="business-panel"', 1)[1].split('<section id="trades-panel"', 1)[0]
@@ -407,12 +413,55 @@ def test_prefetch_presets_fetches_each_known_district_once(monkeypatch):
 
 
 @pytest.mark.parametrize(("defect", "script"), [
+    ("studio-navigation", """
+        initializeStudioView();
+        assert.equal(window.location.hash, "#map");
+        assert.equal($("analysis-view").hidden, true);
+        assert.equal($("map-menu").attrs["aria-current"], "page");
+        assert.equal(mapShows, 1);
+
+        await openProperty({type:"예시 물건", id:"example.json"});
+        assert.equal(window.location.hash, "#analysis");
+        assert.equal($("map-panel").hidden, true);
+        assert.equal($("analysis-menu").attrs["aria-current"], "page");
+        assert.equal(activeTab, $("business-tab"));
+        assert.equal(mapShows, 1);
+
+        window.location.hash = "#map";
+        window.hashchange();
+        assert.equal($("map-panel").hidden, false);
+        assert.equal(mapShows, 2);
+
+        $("map-search").value = "지도에서 검색한 주소";
+        $("map-search-form").onsubmit({preventDefault() {}});
+        await $("autofill").clickTask;
+        assert.equal(window.location.hash, "#analysis");
+        assert.equal(activeTab, $("business-tab"));
+        assert.equal(property.site.address, "지도에서 검색한 주소");
+
+        window.location.hash = "#map";
+        window.hashchange();
+        openSaved(seed());
+        assert.equal(window.location.hash, "#analysis");
+        assert.equal(activeTab, $("business-tab"));
+
+        initializeStudioView();
+        assert.equal($("analysis-view").hidden, false);
+        window.location.search = "?start=register";
+        window.location.hash = "#map";
+        initializeStudioView();
+        openEntryLink();
+        assert.equal($("analysis-view").hidden, true);
+        assert.equal($("address").focused, undefined);
+    """),
     ("registration-link", """
         const address = "<img src=x onerror=alert(1)>" + "가".repeat(200);
         const home = "https://townin.net/happyBD";
         window.location.search = new URLSearchParams({start:"register", address, asset:"hotel", home});
-        activeTab = $("map-tab");
+        initializeStudioView();
         await openEntryLink();
+        assert.equal(window.location.hash, "#analysis");
+        assert.equal($("analysis-view").hidden, false);
         assert.equal($("happybd-home").href, home);
         assert.deepEqual($("address").focused, {preventScroll:true});
         assert.deepEqual($("registration").scrolled, {block:"start"});
@@ -426,16 +475,16 @@ def test_prefetch_presets_fetches_each_known_district_once(monkeypatch):
         });
         assert.equal(property.operation.revenue.kind, "hotel");
         assert.equal(assetControls[0].checked, true);
-        assert.equal(activeTab, $("map-tab"));
+        assert.equal(activeTab, $("business-tab"));
     """),
     ("registration-link-desktop", """
         window.wide = true;
-        activeTab = $("map-tab");
         for (const home of ["https://townin.net.evil.test", "https://townin.net@evil.test",
                             "http://townin.net/happyBD", "javascript:alert(1)",
                             "https://townin.net/" + "x".repeat(200)]) {
             window.location.search = new URLSearchParams({start:"register", address:" ",
                                                          asset:"invalid", home});
+            initializeStudioView();
             await openEntryLink();
             assert.equal($("happybd-home").href, undefined);
         }
@@ -443,7 +492,7 @@ def test_prefetch_presets_fetches_each_known_district_once(monkeypatch):
         assert.equal($("registration").scrolled, undefined);
         assert.equal(property.meta.asset_type, "office");
         assert.equal(calls.includes("/api/autofill"), false);
-        assert.equal(activeTab, $("map-tab"));
+        assert.equal(activeTab, $("business-tab"));
     """),
     ("ordinary-studio-link", """
         window.location.search = "?address=ignored&asset=hotel&home=https://townin.net/happyBD";
@@ -554,7 +603,8 @@ def test_prefetch_presets_fetches_each_known_district_once(monkeypatch):
     """),
     ("example-autosave", """
         $("example").onclick();
-        assert.equal(activeTab, $("map-tab"));
+        assert.equal(window.location.hash, "#map");
+        assert.equal($("analysis-view").hidden, true);
         assert.equal($("map-show-properties").checked, true);
         await openProperty({type:"예시 물건", id:"example.json"});
         assert.equal(timer.delay, 300);
@@ -638,6 +688,9 @@ def test_studio_client_regressions(server, defect, script):
             append(...children) { this.children.push(...children); }
             replaceChildren(...children) { this.children = children; }
             setAttribute(key, value) { this.attrs[key] = value; }
+            getAttribute(key) { return this.attrs[key]; }
+            click() { this.clickTask = this.onclick(); }
+            dispatchEvent(event) { this["on" + event.type]?.(event); }
             addEventListener(action, handler) { this[action] = handler; }
         }
         const elements = new Map();
@@ -648,7 +701,12 @@ def test_studio_client_regressions(server, defect, script):
         const document = {createElement: tag => new Element(tag)};
         const window = {
             prompt: () => "새 이름",
-            location: {search:""},
+            location: {search:"", hash:""},
+            history: {
+                pushState: (_, __, hash) => window.location.hash = hash,
+                replaceState: (_, __, hash) => window.location.hash = hash,
+            },
+            addEventListener: (type, handler) => window[type] = handler,
             matchMedia: query => {
                 assert.equal(query, "(min-width: 1024px)");
                 return {matches:window.wide};
@@ -665,13 +723,15 @@ def test_studio_client_regressions(server, defect, script):
         const num = String, amount = String, percent = String;
         const status = (id, message) => $(id).textContent = message;
         const assetControls = ["hotel", "office", "retail", "residential", "other"].map(value => ({value}));
-        const tabs = ["business"];
-        let activeTab = tabs[0], tradeStats;
+        const tabs = [$("business-tab")];
+        $("business-tab").setAttribute("aria-controls", "business-panel");
+        let tradeStats, mapShows = 0;
+        const province = {}, district = {}, properties = [];
+        const selectedDistricts = () => [];
         const fillTable = (id, rows) => tradeStats = rows;
-        const renderAnalysis = () => {}, renderVariables = () => {}, showActivePanel = () => {};
+        const renderAnalysis = () => {}, renderVariables = () => {};
         const updateDerivedControls = () => {}, showForm = () => {}, clearForm = () => {};
         const requestForm = async () => "";
-        const activateTab = tab => { activeTab = tab; };
         const matchMedia = () => ({matches:false});
         function exampleProperty() {
             const data = blankProperty();
@@ -722,15 +782,20 @@ def test_studio_client_regressions(server, defect, script):
     _, map_script = _request(server, "GET", "/studio-map.js")
     map_open = map_script[map_script.index("async function openProperty("):
                           map_script.index("function refreshMarkers(")]
+    map_search = map_script[map_script.index('$("map-search-form").onsubmit'):
+                            map_script.index("  return {show, refreshProperties};")]
     client = (
         map_open
+        + map_search
         + section("function node(", "function status(")
         + section("function initialRevenue(", "function numeric(")
+        + section("let activeTab = tabs[0];", "function renderTrade(")
         + section("function renderTrade(", "function renderDistrict(")
         + section('$("assets").onchange', '$("scheme").onchange')
         + section('$("add-scenario").onclick', '$("autofill").onclick')
         + section('$("autofill").onclick', '$("pdf").onclick')
         + section("function openEntryLink(", "install(blankProperty());\nnationwideMap")
+        + "\nnationwideMap = {show: () => mapShows++, refreshProperties() {}};"
         + "\ninstall(blankProperty());\n"
     )
     run = subprocess.run([node_path], input=harness + client + "\n(async () => {" + script + "})();",
