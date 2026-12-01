@@ -165,6 +165,8 @@ STUDIO_PAGE = r"""<!doctype html>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;color:var(--ink);background:var(--canvas);font: .9rem/1.5 system-ui,sans-serif}
+header a{color:inherit}
+.preview-banner{padding:.65rem 1.3rem;background:#ffe16a;color:#291d00;border-bottom:1px solid #a27600;font-weight:750}
 header{display:flex;align-items:center;flex-wrap:wrap;gap:.55rem 1rem;padding:.85rem 1.3rem;background:#123746;color:white}
 h1,h2,h3,p{margin:0}
 h1{font-size:1.45rem;letter-spacing:-.045em}
@@ -253,9 +255,13 @@ ul{padding:0;margin:0;list-style:none}
 </style>
 </head>
 <body>
+<div>
 <header><h1>HappyBD</h1><p>부동산 물건 타당성 분석</p>
+  <!--OPERATOR-->
   <button id="evaluation-request" class="primary" aria-haspopup="dialog">물건평가 의뢰 · 1건 30만원</button>
 </header>
+<!--PREVIEW-->
+</div>
 <dialog id="evaluation-dialog" aria-labelledby="evaluation-title" aria-describedby="evaluation-note">
   <div class="flow">
     <h2 id="evaluation-title">물건평가 의뢰</h2>
@@ -288,7 +294,7 @@ ul{padding:0;margin:0;list-style:none}
   <div><div class="heading"><h3>등록한 물건</h3><button id="add-scenario">안 추가</button></div><ul id="saved"></ul><p id="saved-empty" class="muted">등록한 물건이 없습니다.</p></div>
 </section>
 <section class="panel analysis" aria-labelledby="analysis-heading">
-  <div class="heading"><h2 id="analysis-heading">물건분석</h2><button id="pdf">자료표 PDF 만들기</button></div>
+  <div class="heading"><h2 id="analysis-heading">물건분석</h2><!--PDF_CONTROL--></div>
   <div role="tablist" aria-label="물건분석">
     <button role="tab" id="business-tab" aria-controls="business-panel" aria-selected="true">사업성</button>
     <button role="tab" id="trades-tab" aria-controls="trades-panel" aria-selected="false" tabindex="-1">주변 실거래 시세</button>
@@ -521,7 +527,7 @@ function showSaved() {
 function invalidatePdf() {
   pdfVersion++;
   $("pdf-link").hidden = true;
-  $("pdf").disabled = false;
+  if ($("pdf")) $("pdf").disabled = false;
   status("pdf-status", "");
 }
 function install(data, choice = "", original = null) {
@@ -545,7 +551,13 @@ function install(data, choice = "", original = null) {
   renderComparison();
   schedule();
 }
-async function renderComparison() {
+let comparisonRows = [], comparisonTask;
+function renderComparison() {
+  comparisonTask = loadComparison();
+  return comparisonTask;
+}
+async function loadComparison() {
+  comparisonRows = [];
   const version = ++comparisonVersion;
   const group = $("preset").selectedOptions[0]?.parentElement;
   const names = group?.tagName === "OPTGROUP" ? Array.from(group.children, option => option.value) : [];
@@ -573,6 +585,7 @@ async function renderComparison() {
     const results = await Promise.allSettled(jobs);
     if (version !== comparisonVersion) return;
     const rows = results.flatMap(item => item.status === "fulfilled" ? item.value : []);
+    comparisonRows = rows;
     $("comparison-rows").replaceChildren(...rows.map(item => {
       const row = node("tr");
       const heading = node("th", item.scenario);
@@ -864,7 +877,7 @@ function showActivePanel() {
   const empty = !$("address").value.trim() && !property.site.parcels.length;
   $("analysis-empty").hidden = !empty;
   $("business-results").hidden = empty;
-  $("pdf").hidden = empty;
+  if ($("pdf")) $("pdf").hidden = empty;
   tabs.forEach(tab => {
     const active = tab === activeTab;
     tab.setAttribute("aria-selected", String(active));
@@ -1307,7 +1320,25 @@ $("autofill").onclick = async () => {
     $("autofill").disabled = false;
   }
 };
-$("pdf").onclick = async () => {
+if ($("send-case")) $("send-case").onclick = async () => {
+  const control = $("send-case");
+  control.disabled = true;
+  status("register-status", "운영자 콘솔에 저장하는 중입니다.");
+  const version = revision;
+  const comparison = comparisonTask;
+  try {
+    await comparison;
+    if (version !== revision || comparison !== comparisonTask) {
+      throw new Error("물건 입력이 바뀌었습니다. 현재 화면에서 다시 보내 주세요.");
+    }
+    const data = await post("/api/admin/cases", {property, comparison: comparisonRows});
+    window.location.assign(data.url);
+  } catch (error) {
+    reportError("register-status", error);
+    control.disabled = false;
+  }
+};
+if ($("pdf")) $("pdf").onclick = async () => {
   const address = $("address").value.trim();
   if (!address) {
     status("pdf-status", "자료표에 넣을 주소를 입력해 주세요.", true);

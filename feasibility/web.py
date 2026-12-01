@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 from uuid import uuid4
 
 from . import import_xls
+from .admin_happybd import HappyBDAdmin
 from .autofill import autofill
 from .calc import calculate
 from .cli import generate
@@ -269,7 +270,7 @@ def _page(presets, recent, base_path=""):
         "<!--RECENT-->", links).replace("<!--PRESETS-->", options)
 
 
-def _studio_page(presets, base_path):
+def _studio_page(presets, base_path, *, operator=False, preview=False):
     labels = {
         "yeoksam_hotel_mg_2026-11-24.json": "역삼역 신축호텔",
         "sample_office_lease.json": "가상 오피스 임대",
@@ -291,7 +292,14 @@ def _studio_page(presets, base_path):
     for title, members in groups.values():
         options.append(f'<optgroup label="{html.escape(title)}">{"".join(members)}</optgroup>')
     options = "".join(options)
-    return STUDIO_PAGE.replace("<!--BASE-->", base_path).replace("<!--PRESETS-->", options)
+    controls = (f'<strong>운영자</strong> <a href="{base_path}/admin">운영자 콘솔</a> '
+                '<button id="send-case">운영자 콘솔로 보내기</button>') if operator else ""
+    banner = '<p class="preview-banner">맛보기 분석 · 자동 계산 결과이며 정식 평가가 아닙니다</p>'
+    pdf = ('<p>정식 평가서는 의뢰 시 제공(1건 30만원)</p>' if preview else
+           '<button id="pdf">자료표 PDF 만들기</button>')
+    return (STUDIO_PAGE.replace("<!--BASE-->", base_path).replace("<!--OPERATOR-->", controls)
+            .replace("<!--PREVIEW-->", banner if preview else "")
+            .replace("<!--PDF_CONTROL-->", pdf).replace("<!--PRESETS-->", options))
 
 
 def _autofill_property(data):
@@ -330,6 +338,9 @@ class ReviewServer(ThreadingHTTPServer):
         self.base_path = f"/{base_path}" if base_path else ""
         self.public_origin = public_origin.rstrip("/") if public_origin else None
         data_root = Path(data_root).resolve()
+        self.admin_token = os.environ.get("HAPPYBD_ADMIN_TOKEN") or None
+        self.case_root = ((data_root.parent if data_root == DATA_ROOT.resolve() else data_root)
+                          / "happybd" / "cases")
         self.output_root = (data_root / "out").resolve()
         self.upload_root = (data_root / "uploads").resolve()
         if self.output_root.parent != data_root or self.upload_root.parent != data_root:
@@ -340,23 +351,25 @@ class ReviewServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), ReviewHandler)
 
 
-class ReviewHandler(BaseHTTPRequestHandler):
+class ReviewHandler(HappyBDAdmin, BaseHTTPRequestHandler):
     timeout = 60
 
     def log_message(self, format, *args):
         # The request path can contain the property's address.
         return
 
-    def _respond(self, status, content_type, size):
+    def _respond(self, status, content_type, size, *, headers=None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(size))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "no-store")
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
         self.end_headers()
 
-    def _bytes(self, status, content_type, body):
-        self._respond(status, content_type, len(body))
+    def _bytes(self, status, content_type, body, *, headers=None):
+        self._respond(status, content_type, len(body), headers=headers)
         self.wfile.write(body)
 
     def _json(self, status, data):
@@ -369,19 +382,31 @@ class ReviewHandler(BaseHTTPRequestHandler):
             allowed.update(("127.0.0.1", "localhost"))
         return self.headers.get("Host", "") in allowed
 
+    def _routed_path(self, path):
+        base = self.server.base_path
+        return path[len(base):] if base and path.startswith(base + "/") else path
+
+    @staticmethod
+    def _is_admin_path(path):
+        return path in ("/admin", "/api/admin") or path.startswith("/api/admin/")
+
     def do_GET(self):
         if not self._local_host():
             return self._json(403, {"error": "로컬 주소에서 접속해 주세요."})
         try:
             request = urlsplit(self.path)
-            path = unquote(request.path, errors="strict")
+            path = self._routed_path(unquote(request.path, errors="strict"))
         except (UnicodeError, ValueError):
             return self._json(404, {"error": "파일을 찾을 수 없습니다."})
-        if path == "/":
+        if self._is_admin_path(path):
+            return self._admin_route("GET", path)
+        if path == "/" and (not self._admin_enabled or self._admin_authorized()):
             page = _page(_presets(self.server.presets_dir), _recent(self.server.output_root), self.server.base_path)
             return self._bytes(200, FILE_TYPES["html"], page.encode("utf-8"))
-        if path == "/studio":
-            page = _studio_page(_presets(self.server.presets_dir), self.server.base_path)
+        if path in ("/", "/studio"):
+            operator = self._admin_authorized()
+            page = _studio_page(_presets(self.server.presets_dir), self.server.base_path,
+                                operator=operator, preview=self._admin_enabled and not operator)
             return self._bytes(200, FILE_TYPES["html"], page.encode("utf-8"))
         if path == "/api/preset":
             try:
@@ -395,6 +420,8 @@ class ReviewHandler(BaseHTTPRequestHandler):
             return self._json(200, data)
         segments = path.split("/")
         if len(segments) == 4 and segments[:2] == ["", "out"]:
+            if self._admin_enabled and not self._admin_authorized():
+                return self._json(403, {"error": "운영자 인증이 필요합니다."})
             file = _report_file(self.server.output_root, segments[2], segments[3])
             if file:
                 try:
@@ -409,11 +436,12 @@ class ReviewHandler(BaseHTTPRequestHandler):
                     return
         self._json(404, {"error": "파일을 찾을 수 없습니다."})
 
-    def _studio_post(self, path):
+    def _json_body(self):
         lengths = self.headers.get_all("Content-Length", [])
         if (self.headers.get("Transfer-Encoding") or len(lengths) != 1
                 or not re.fullmatch(r"[0-9]{1,8}", lengths[0]) or int(lengths[0]) > MAX_JSON_BYTES):
-            return self._json(400, {"error": "요청 본문은 1MB 이하여야 합니다."})
+            self._json(400, {"error": "요청 본문은 1MB 이하여야 합니다."})
+            return None
         try:
             length = int(lengths[0])
             body = self.rfile.read(length)
@@ -424,7 +452,14 @@ class ReviewHandler(BaseHTTPRequestHandler):
                 raise ValueError
             json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
         except (ValueError, RecursionError, OSError):
-            return self._json(400, {"error": "올바른 JSON 객체를 보내 주세요."})
+            self._json(400, {"error": "올바른 JSON 객체를 보내 주세요."})
+            return None
+        return data
+
+    def _studio_post(self, path):
+        data = self._json_body()
+        if data is None:
+            return
         if path == "/api/compare":
             names = data.get("presets")
             presets = _presets(self.server.presets_dir)
@@ -487,11 +522,11 @@ class ReviewHandler(BaseHTTPRequestHandler):
             return self._json(403, {"error": "로컬 입력 화면에서 요청해 주세요."})
         try:
             request = urlsplit(self.path)
-            path = request.path
-            if self.server.base_path and path in (
-                self.server.base_path + "/api/form", self.server.base_path + "/api/import-xls"
-            ):
-                path = path[len(self.server.base_path):]
+            path = self._routed_path(unquote(request.path, errors="strict"))
+            if self._is_admin_path(path):
+                return self._admin_route("POST", path)
+            if path == "/generate" and self._admin_enabled and not self._admin_authorized():
+                return self._json(403, {"error": "정식 평가서는 의뢰 시 제공(1건 30만원)"})
             if path == "/api/import-xls":
                 return self._import_xls_post()
             if path in ("/api/analyze", "/api/form", "/api/autofill", "/api/compare"):
@@ -501,7 +536,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
             preset_name = query.get("preset", [""])[0]
         except (ValueError, UnicodeError):
             return self._json(400, {"error": "주소와 프리셋을 확인해 주세요."})
-        if request.path != "/generate":
+        if path != "/generate":
             return self._json(404, {"error": "요청 경로를 찾을 수 없습니다."})
         if not address:
             return self._json(400, {"error": "주소를 입력해 주세요."})
