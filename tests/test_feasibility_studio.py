@@ -86,6 +86,22 @@ def test_studio_page_and_presets(server):
     assert _request(server, "GET", "/api/preset?name=../sample_office_lease.json")[0] == 404
 
 
+def test_studio_land_area_is_in_variables_panel(server):
+    status, page = _request(server, "GET", "/studio")
+    assert status == 200
+    registration = page.split('aria-labelledby="registration-heading">', 1)[1].split("</section>", 1)[0]
+    variables = page.split('aria-labelledby="variables-heading">', 1)[1].split("</section>", 1)[0]
+    assert "물건 이름" not in registration
+    assert "토지 면적" not in registration
+    assert 'id="variables"' in variables
+    assert '$("variables").append(group)' in page
+    render_variables = page.split("function renderVariables() {", 1)[1]
+    assert re.search(r'const land = fieldset\("대지"\);.*?numeric\(land, "토지 면적\(㎡\)"',
+                     render_variables.split('fieldset("매입")', 1)[0], re.DOTALL)
+    assert 'id="name"' not in page and '$("name")' not in page
+    assert "site-input" not in page
+
+
 def test_studio_analysis_tabs_and_evaluation_dialog(server):
     status, page = _request(server, "GET", "/studio")
     assert status == 200

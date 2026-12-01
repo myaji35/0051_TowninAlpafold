@@ -193,8 +193,6 @@ ul{padding:0;margin:0;list-style:none}
     </fieldset>
     <label>사업방식<select id="scheme"><option value="develop">신축 개발</option><option value="remodel">리모델링</option><option value="hold">보유·운영</option></select></label>
     <button id="autofill" class="primary">공공데이터 불러오기</button>
-    <label>물건 이름<input id="name" autocomplete="off" placeholder="이름을 입력하세요"></label>
-    <div id="site-input" class="fields"></div>
     <button id="save">물건 저장</button>
     <p id="register-status" class="status muted" role="status"></p>
   </div>
@@ -325,25 +323,29 @@ function persist(next) {
     return false;
   }
 }
+function projectName(data, address = data.site.address) {
+  return data.meta.project_name?.trim() || address;
+}
 function showSaved() {
   $("saved").replaceChildren();
   $("saved-empty").hidden = records.length > 0;
   records.forEach(record => {
     const row = node("li");
-    const open = button(record.name, () => {
+    const name = projectName(record.property, record.address);
+    const open = button(name, () => {
       selected = record.id;
       install(record.property, record.preset, record.baseline);
       showSaved();
     });
     open.setAttribute("aria-current", String(selected === record.id));
-    open.append(node("small", record.address, "muted"));
+    if (name !== record.address) open.append(node("small", record.address, "muted"));
     const remove = button("삭제", () => {
       if (!persist(records.filter(item => item.id !== record.id))) return;
       if (selected === record.id) selected = null;
       showSaved();
       status("register-status", "저장 목록에서 삭제했습니다.");
     });
-    remove.setAttribute("aria-label", record.name + " 삭제");
+    remove.setAttribute("aria-label", name + " 삭제");
     row.append(open, remove);
     $("saved").append(row);
   });
@@ -363,7 +365,7 @@ function install(data, choice = "", original = null) {
   baseline = copy(original || {property, preset:choice});
   preset = choice;
   result = null;
-  $("name").value = property.meta.project_name;
+  property.meta.project_name = projectName(property);
   $("address").value = property.site.address;
   assetControls.forEach(control => control.checked = control.value === property.meta.asset_type);
   $("scheme").value = property.meta.scheme;
@@ -408,16 +410,18 @@ function edit(update) {
 }
 
 function numeric(parent, label, value, update, options = {}) {
-  const {scale = 1, step = "any", sliderStep = step, digits, min = 0, max, extent = 100, derived} = options;
+  const {scale = 1, step = "any", sliderStep = step, digits, min = 0, max, extent = 100, derived, disabled = false} = options;
   const group = node("div", null, "fields");
   const caption = node("label", label);
   const field = node("input");
   field.type = "number";
+  field.disabled = disabled;
   field.min = min;
   field.step = step;
   if (max != null) field.max = max;
   const slider = node("input");
   slider.type = "range";
+  slider.disabled = disabled;
   slider.setAttribute("aria-label", label + " 조절");
   slider.min = Math.ceil(min / sliderStep) * sliderStep;
   slider.step = sliderStep;
@@ -498,12 +502,13 @@ function revenueRows() {
 function renderVariables() {
   derivedControls.length = 0;
   $("variables").replaceChildren();
-  $("site-input").replaceChildren();
-  if (!property.site.parcels.length || (property.site.parcels.length === 1 && property.site.parcels[0].source === "수기")) {
-    numeric($("site-input"), "토지 면적 (㎡)", property.site.parcels[0]?.area_m2, value => {
-      property.site.parcels = [{lot:lotFromAddress(property.site.address), area_m2:value, source:"수기"}];
-    }, {...areaInput, min:.01});
-  }
+  const land = fieldset("대지");
+  const parcels = property.site.parcels;
+  const manualArea = !parcels.length || (parcels.length === 1 && parcels[0].source === "수기");
+  const landArea = parcels.length ? parcels.reduce((total, parcel) => total + parcel.area_m2, 0) : null;
+  numeric(land, "토지 면적(㎡)", landArea, value => {
+    property.site.parcels = [{lot:lotFromAddress(property.site.address), area_m2:value, source:"수기"}];
+  }, {...areaInput, min:.01, disabled:!manualArea});
 
   const {acquisition, construction, financing, operation} = property;
   const purchase = fieldset("매입");
@@ -819,10 +824,6 @@ $("new").onclick = () => {
   $("address").focus();
 };
 $("reset").onclick = () => install(baseline.property, baseline.preset, baseline);
-$("name").oninput = () => {
-  loadVersion++;
-  property.meta.project_name = $("name").value.trim();
-};
 $("address").oninput = () => {
   loadVersion++;
   invalidatePdf();
@@ -838,6 +839,7 @@ $("address").onchange = () => {
   const address = $("address").value.trim();
   if (address === property.site.address) return;
   edit(() => {
+    if (!preset && property.meta.project_name === property.site.address) property.meta.project_name = "";
     if (property.site.source) {
       property.site = {address, parcels:property.site.parcels.filter(parcel => parcel.source === "수기")};
       property.building = {floors:[]};
@@ -845,6 +847,7 @@ $("address").onchange = () => {
     delete property.references;
     result = null;
     property.site.address = address;
+    property.meta.project_name = projectName(property);
     for (const parcel of property.site.parcels) {
       if (parcel.source === "수기") parcel.lot = lotFromAddress(address);
     }
@@ -881,14 +884,13 @@ $("save").onclick = () => {
     return;
   }
   const id = selected ?? (Date.now() + "-" + Math.random().toString(36).slice(2));
-  const name = $("name").value.trim() || address;
+  const name = projectName(property, address);
   const data = copy(property);
   data.meta.project_name = name;
   const record = {id, name, address, property:data, preset, baseline};
   const next = selected ? records.map(item => item.id === id ? record : item) : [record, ...records];
   if (!persist(next)) return;
   property.meta.project_name = name;
-  $("name").value = name;
   selected = id;
   showSaved();
   status("register-status", "물건을 저장했습니다.");
@@ -933,7 +935,7 @@ $("autofill").onclick = async () => {
   try {
     const found = await post("/api/autofill", {address, asset_type:property.meta.asset_type, scheme:$("scheme").value});
     if (version !== loadVersion) return;
-    found.meta.project_name = property.meta.project_name || address;
+    found.meta.project_name = projectName(property, address);
     const hasParcels = found.site.parcels.length > 0;
     if (!hasParcels) found.site.parcels = property.site.parcels;
     if (!found.building.floors.length) found.building.floors = property.building.floors;
