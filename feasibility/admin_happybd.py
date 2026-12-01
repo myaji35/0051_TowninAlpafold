@@ -134,21 +134,21 @@ class HappyBDAdmin:
     def _admin_cookie_valid(self):
         if not self._admin_enabled:
             return False
-        for part in self.headers.get("Cookie", "").split(";"):
-            key, separator, value = part.strip().partition("=")
-            if separator and key.strip() == COOKIE:
+        for header in self.headers.get_all("Cookie", []):
+            for part in header.split(";"):
+                key, separator, value = part.strip().partition("=")
+                if not separator or key.strip() != COOKIE:
+                    continue
                 value = value.strip()
                 if len(value) >= 2 and value[0] == value[-1] == '"':
                     value = value[1:-1]
-                break
-        else:
-            return False
-        match = re.fullmatch(r"([0-9]{1,12}\.[0-9a-f]{32})\.([0-9a-f]{64})", value)
-        if not match:
-            return False
-        payload, signature = match.groups()
-        return (hmac.compare_digest(signature, self._admin_signature(payload))
-                and int(payload.split(".", 1)[0]) > time.time())
+                match = re.fullmatch(r"([0-9]{1,12}\.[0-9a-f]{32})\.([0-9a-f]{64})", value)
+                if match:
+                    payload, signature = match.groups()
+                    if (hmac.compare_digest(signature, self._admin_signature(payload))
+                            and int(payload.split(".", 1)[0]) > time.time()):
+                        return True
+        return False
 
     def _admin_authorized(self):
         if not self._admin_enabled:
@@ -181,25 +181,35 @@ class HappyBDAdmin:
             raise FileNotFoundError
         return path
 
-    def _case_row(self, path):
+    def _case_row(self, path, metadata):
         number = path.name
         prop = _read_json(path / "property.json")
-        metadata = _read_json(path / "case.json")
+        if not isinstance(prop, dict) or not isinstance(metadata, dict):
+            raise TypeError
+        project = prop["meta"]["project_name"]
+        address = prop["site"]["address"]
+        created = metadata["created_at"]
+        state = metadata["status"]
+        if not all(isinstance(field, str) for field in (project, address, created, state)):
+            raise TypeError
         row = (
-            f'<tr><th scope="row" class="case-number">{number}</th><td>{escape(prop["meta"]["project_name"])}</td>'
-            f'<td>{escape(prop["site"]["address"])}</td><td>{escape(metadata["created_at"][:10])}</td>'
+            f'<tr><th scope="row" class="case-number">{number}</th><td>{escape(project)}</td>'
+            f'<td>{escape(address)}</td><td>{escape(created[:10])}</td>'
         )
         if LEGACY_CASE_NUMBER.fullmatch(number):
-            return row + f'<td>{escape(metadata["status"])}</td><td>—</td></tr>'
+            return row + f'<td>{escape(state)}</td><td>—</td></tr>'
         url = f"{self.server.base_path}/api/admin/cases/{number}"
-        options = "".join(f'<option{" selected" if state == metadata["status"] else ""}>{state}</option>'
-                          for state in STATES)
+        options = "".join(f'<option{" selected" if option == state else ""}>{option}</option>'
+                          for option in STATES)
+        memo = metadata["memo"]
+        if not isinstance(memo, str):
+            raise TypeError
         pdf = path / "report.pdf"
         hidden = "" if pdf.is_file() and not pdf.is_symlink() else " hidden"
         return row + (
             f'<td><form method="post" data-action="{url}">'
             f'<label>상태 <select name="status">{options}</select></label>'
-            f'<label>내부 메모<textarea name="memo" maxlength="4000">{escape(metadata["memo"])}</textarea></label>'
+            f'<label>내부 메모<textarea name="memo" maxlength="4000">{escape(memo)}</textarea></label>'
             '<button>저장</button></form></td>'
             f'<td><form method="post" data-action="{url}/report"><button>평가서 만들기</button></form>'
             f'<a href="{url}/report.pdf" download="HappyBD-{number}.pdf"{hidden}>평가서 PDF</a></td></tr>'
@@ -219,10 +229,15 @@ class HappyBDAdmin:
             for path in sorted(root.iterdir()):
                 try:
                     path = self._case_dir(path.name, listing=True)
-                    created = _read_json(path / "case.json")["created_at"]
-                    rows.append((created, self._case_row(path)))
-                except (OSError, ValueError, KeyError, RuntimeError):
+                except (OSError, RuntimeError):
                     continue
+                try:
+                    metadata = _read_json(path / "case.json")
+                    row = self._case_row(path, metadata)
+                    rows.append((metadata["created_at"], row))
+                except (OSError, ValueError, KeyError, RuntimeError, TypeError, AttributeError):
+                    rows.append(("", f'<tr><th scope="row" class="case-number">{path.name}</th>'
+                                     '<td colspan="5">손상된 의뢰</td></tr>'))
         body = "".join(row for _, row in sorted(rows, reverse=True))
         body = body or '<tr><td colspan="6">접수된 물건이 없습니다.</td></tr>'
         return self._bytes(200, "text/html; charset=utf-8", _page(

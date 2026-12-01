@@ -347,6 +347,8 @@ ul{padding:0;margin:0;list-style:none}
       <label><input id="map-show-trades" type="checkbox" checked><span class="map-dot"></span>건물 통째 실거래 · 크기 거래 수 · 진하기 토지 평당가</label>
       <label><input id="map-show-lodging" type="checkbox" checked><span class="map-dot lodging"></span>숙박업소 밀도 · 크기 업소 수</label>
     </fieldset>
+    <p id="map-loading-status" class="status" role="status" hidden></p>
+    <progress id="map-progress" aria-label="전국 자료 준비 중" hidden></progress>
     <div id="nationwide-map" role="region" aria-label="대한민국 전국 지도"></div>
     <p class="muted map-note"><span class="map-dot uncollected"></span>수집된 지역만 표시 · 회색은 미수집</p>
     <p id="map-status" class="status" role="status" hidden></p>
@@ -416,8 +418,9 @@ ul{padding:0;margin:0;list-style:none}
   </section>
 </section>
 <section class="panel" aria-labelledby="variables-heading">
-  <div class="heading"><h2 id="variables-heading">변수값 설정</h2><button id="reset">처음 값으로</button></div>
-  <div class="flow" id="variables"></div>
+  <div class="heading"><h2 id="variables-heading">변수값 설정</h2><button id="reset" hidden>처음 값으로</button></div>
+  <p id="variables-empty" class="muted">물건을 고르거나 주소를 불러오면 변수가 나타납니다</p>
+  <div class="flow" id="variables" hidden></div>
 </section>
 </main>
 <script type="application/json" id="map-preset-data"><!--MAP_PRESETS--></script>
@@ -812,7 +815,14 @@ function revenueRows() {
 }
 function renderVariables() {
   derivedControls.length = 0;
-  $("variables").replaceChildren();
+  const variables = $("variables");
+  variables.replaceChildren();
+  const hasProperty = Boolean(selected || preset || property.site.address ||
+    property.site.parcels.length || property.building.floors.length);
+  variables.hidden = $("reset").hidden = !hasProperty;
+  $("variables-empty").hidden = hasProperty;
+  if (!hasProperty) return;
+
   const land = fieldset("대지");
   const parcels = property.site.parcels;
   const manualArea = !parcels.length || (parcels.length === 1 && parcels[0].source === "수기");

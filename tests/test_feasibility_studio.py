@@ -560,6 +560,33 @@ def test_studio_comparison_table_scrolls_without_wrapped_cells(server):
     assert re.search(r'<div class="table-scroll"[^>]*>\s*<table aria-label="안 비교"', page)
 
 
+def test_server_warms_map_in_background(monkeypatch):
+    from threading import Event
+
+    started = Event()
+    release = Event()
+    finished = Event()
+
+    def summary():
+        started.set()
+        release.wait(timeout=5)
+        finished.set()
+
+    def serve_forever(_server, poll_interval):
+        assert poll_interval == 0.01
+        assert started.wait(timeout=5)
+        assert not finished.is_set()
+
+    monkeypatch.setattr(web.ThreadingHTTPServer, "serve_forever", serve_forever)
+    server = web.ReviewServer.__new__(web.ReviewServer)
+    server.map_data = SimpleNamespace(summary=summary)
+    try:
+        server.serve_forever(poll_interval=0.01)
+    finally:
+        release.set()
+    assert finished.wait(timeout=5)
+
+
 @pytest.fixture
 def map_server(server, tmp_path):
     server.map_data = MapData(DistrictData(tmp_path), tmp_path / "feasibility/cache")
@@ -577,7 +604,7 @@ def _write_map_fixture(path, data):
 def test_map_summary_format_and_cache_invalidation(map_server, tmp_path, monkeypatch):
     source = tmp_path / "vacancy/district/11110/stores.json"
     lodging = {"bizesId": "a", "bizesNm": "숙박시설", "indsLclsNm": "숙박", "ldongNm": "장사동",
-               "lat": 37.57, "lon": 126.99}
+               "lat": 37.570043, "lon": 126.990023}
     other = {**lodging, "bizesId": "b", "indsLclsNm": "음식"}
     _write_map_fixture(source, {"signguCd": "11110", "stdrYm": "202611", "items": [lodging, other]})
     _write_map_fixture(tmp_path / "vacancy/runs/1111010100/stores.json",
@@ -601,7 +628,7 @@ def test_map_summary_format_and_cache_invalidation(map_server, tmp_path, monkeyp
 
     write_trades([trade, {**trade, "amount": 900_000_000}])
     first = get_summary()
-    assert first["as_of"] == "2026-12-01"
+    assert set(first) == {"districts", "lodging_dongs"}
     assert len({row["province"] for row in first["districts"]}) == 17
     assert first["lodging_dongs"] == [{"code": "11110", "name": "장사동", "count": 1,
                                       "lat": 37.57, "lon": 126.99}]
@@ -612,6 +639,7 @@ def test_map_summary_format_and_cache_invalidation(map_server, tmp_path, monkeyp
         "lodging_count": 1, "store_count": 2, "trade_date": "2026-12-01", "store_date": "2026-11",
     }
     assert len(jongno(first)["bounds"]) == 4
+    assert all(value == round(value, 4) for value in jongno(first)["bounds"])
     assert next(row for row in first["districts"] if row["code"] == "11140")["store_count"] is None
 
     def fail_aggregate(*args):
@@ -623,7 +651,12 @@ def test_map_summary_format_and_cache_invalidation(map_server, tmp_path, monkeyp
         map_server.map_data = MapData(DistrictData(tmp_path), trade_path.parent)
         assert get_summary() == first
     write_trades([trade])
-    assert jongno(get_summary())["trade_count"] == 1
+    with monkeypatch.context() as patch:
+        def fail_store_snapshot(*args):
+            pytest.fail("trade updates must reuse unchanged store totals")
+
+        patch.setattr("feasibility.map_data._store_snapshot", fail_store_snapshot)
+        assert jongno(get_summary())["trade_count"] == 1
     _write_map_fixture(source, {"signguCd": "11110", "stdrYm": "202612", "items": [lodging]})
     updated = get_summary()
     assert jongno(updated)["store_count"] == 1

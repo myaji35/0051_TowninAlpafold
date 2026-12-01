@@ -68,9 +68,8 @@ def _district_code(value, districts):
 
 
 def _store_code(row, fallback, districts):
-    address = row.get("lnoAdr") or row.get("rdnmAdr") or ""
     return (_district_code(row.get("signguCd") or row.get("ldongCd") or row.get("bldMngNo"), districts)
-            or fallback or property_trade_code(None, None, address))
+            or fallback or property_trade_code(None, None, row.get("lnoAdr") or row.get("rdnmAdr")))
 
 
 def _is_lodging(row):
@@ -111,11 +110,25 @@ def _center(totals, bounds):
     return None, None
 
 
+def _save_cache(path, data):
+    temporary = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as handle:
+            temporary = Path(handle.name)
+            json.dump(data, handle, ensure_ascii=False, separators=(",", ":"))
+        temporary.replace(path)
+    except OSError:
+        if temporary:
+            temporary.unlink(missing_ok=True)
+
+
 class MapData:
     def __init__(self, district, cache):
         self.district = district
         self.cache = Path(cache)
         self.summary_path = self.cache / "map_summary.json"
+        self.lodging_summary_path = self.cache / "lodging_by_dong.json"
         self.lock = Lock()
         self.cached = None
 
@@ -135,26 +148,18 @@ class MapData:
                     trades[code] = path, operation, signature
             inputs = {"stores": stores, "trades": {code: value[2] for code, value in trades.items()}}
             cached = self.cached or _json(self.summary_path)
-            if isinstance(cached, dict) and cached.get("version") == 1 and cached.get("inputs") == inputs:
+            if isinstance(cached, dict) and cached.get("version") == 2 and cached.get("inputs") == inputs:
                 self.cached = cached
                 return cached["summary"]
             summary = self._aggregate(codes, stores, trades)
-            self.cached = {"version": 1, "inputs": inputs, "summary": summary}
-            temporary = None
-            try:
-                self.cache.mkdir(parents=True, exist_ok=True)
-                with NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.cache, delete=False) as handle:
-                    temporary = Path(handle.name)
-                    json.dump(self.cached, handle, ensure_ascii=False)
-                temporary.replace(self.summary_path)
-            except OSError:
-                if temporary:
-                    temporary.unlink(missing_ok=True)
+            self.cached = {"version": 2, "inputs": inputs, "summary": summary}
+            _save_cache(self.summary_path, self.cached)
             return summary
 
     def _aggregate(self, codes, stores, trades):
+        bounds_by_code = _bounds()
         districts = {code: {"code": code, "province": province, "district": district,
-                            "bounds": _bounds().get(code), "trade_count": None,
+                            "trade_count": None,
                             "median_price_per_pyeong": None, "lodging_count": None,
                             "store_count": None, "trade_date": None, "store_date": None}
                      for code, province, district in codes}
@@ -171,6 +176,28 @@ class MapData:
             districts[code].update(trade_count=len(rows),
                                    median_price_per_pyeong=round(median(prices)) if prices else None,
                                    trade_date=_reference_date(cached.get("fetched_at"), signature))
+        store_totals, lodging_dongs = self._store_totals(stores, districts)
+        for code, totals in store_totals.items():
+            store_points = totals["points"]
+            points[code] = [left + right for left, right in zip(points[code], store_points)]
+            districts[code].update(store_count=totals["store_count"], lodging_count=totals["lodging_count"],
+                                   store_date=totals["store_date"])
+        for code, entry in districts.items():
+            bounds = bounds_by_code.get(code)
+            lat, lon = _center(points.get(code), bounds)
+            entry.update(bounds=[round(value, 4) for value in bounds] if bounds else None,
+                         lat=round(lat, 4) if lat is not None else None,
+                         lon=round(lon, 4) if lon is not None else None)
+        return {"districts": list(districts.values()), "lodging_dongs": lodging_dongs}
+
+    def _store_totals(self, stores, districts):
+        # Trade refreshes can reuse these store-derived counts and centroids.
+        cached = _json(self.lodging_summary_path)
+        if (isinstance(cached, dict) and cached.get("version") == 1 and cached.get("inputs") == stores
+                and isinstance(cached.get("districts"), dict) and isinstance(cached.get("lodging_dongs"), list)):
+            return cached["districts"], cached["lodging_dongs"]
+
+        totals = defaultdict(lambda: {"store_count": 0, "lodging_count": 0, "store_date": "", "points": [0, 0, 0]})
         seen = set()
         dongs = defaultdict(lambda: [0, 0, 0])
         for relative, signature in stores.items():
@@ -184,37 +211,38 @@ class MapData:
             for row in rows:
                 if not isinstance(row, dict):
                     continue
-                point = _coordinates(row)
                 code = _store_code(row, fallback, districts)
                 if code not in districts:
                     continue
                 covered.add(code)
-                district = districts[code]
-                key = row.get("bizesId") or (code, row.get("bizesNm"), row.get("indsSclsNm"),
-                                             point, row.get("flrNo"), row.get("hoNo"))
+                identifier = row.get("bizesId")
+                if identifier and identifier in seen:
+                    continue
+                point = _coordinates(row)
+                key = identifier or (code, row.get("bizesNm"), row.get("indsSclsNm"),
+                                     point, row.get("flrNo"), row.get("hoNo"))
                 if key in seen:
                     continue
                 seen.add(key)
-                district["store_count"] = (district["store_count"] or 0) + 1
+                entry = totals[code]
+                entry["store_count"] += 1
                 if point:
-                    _add_point(points[code], point)
+                    _add_point(entry["points"], point)
                 if _is_lodging(row):
-                    district["lodging_count"] = (district["lodging_count"] or 0) + 1
+                    entry["lodging_count"] += 1
                     if point and row.get("ldongNm"):
                         _add_point(dongs[code, row["ldongNm"]], point)
             for code in covered:
-                entry = districts[code]
-                entry.update(store_count=entry["store_count"] or 0, lodging_count=entry["lodging_count"] or 0,
-                             store_date=max(entry["store_date"] or "", date))
-        for code, entry in districts.items():
-            entry["lat"], entry["lon"] = _center(points.get(code), entry["bounds"])
-        dates = [entry[field] for entry in districts.values() for field in ("trade_date", "store_date") if entry[field]]
+                totals[code]["store_date"] = max(totals[code]["store_date"], date)
+
         lodging_dongs = []
-        for (code, name), totals in sorted(dongs.items()):
-            lat, lon = _center(totals, None)
-            lodging_dongs.append({"code": code, "name": name, "count": totals[2], "lat": lat, "lon": lon})
-        return {"as_of": max(dates, default=None), "districts": list(districts.values()),
-                "lodging_dongs": lodging_dongs}
+        for (code, name), dong_points in sorted(dongs.items()):
+            lat, lon = _center(dong_points, None)
+            lodging_dongs.append({"code": code, "name": name, "count": dong_points[2],
+                                  "lat": round(lat, 4), "lon": round(lon, 4)})
+        _save_cache(self.lodging_summary_path,
+                    {"version": 1, "inputs": stores, "districts": totals, "lodging_dongs": lodging_dongs})
+        return totals, lodging_dongs
 
     def lodging(self, bbox):
         west, south, east, north = bbox

@@ -3,11 +3,13 @@
 import argparse
 import html
 import json
+import logging
 import os
 import re
 import shutil
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 from uuid import uuid4
 
@@ -361,6 +363,16 @@ class ReviewServer(ThreadingHTTPServer):
         self.presets_dir = Path(presets_dir).resolve()
         super().__init__(("127.0.0.1", port), ReviewHandler)
 
+    def serve_forever(self, poll_interval=0.5):
+        Thread(target=self._warm_map_summary, name="map-summary-warmup", daemon=True).start()
+        super().serve_forever(poll_interval)
+
+    def _warm_map_summary(self):
+        try:
+            self.map_data.summary()
+        except Exception:
+            logging.getLogger(__name__).exception("전국 지도 집계를 미리 계산하지 못했습니다.")
+
 
 class ReviewHandler(HappyBDAdmin, BaseHTTPRequestHandler):
     timeout = 60
@@ -423,7 +435,9 @@ class ReviewHandler(HappyBDAdmin, BaseHTTPRequestHandler):
             script = Path(__file__).with_name("studio_map.js").read_bytes()
             return self._bytes(200, "text/javascript; charset=utf-8", script)
         if path == "/api/map/summary":
-            return self._json(200, self.server.map_data.summary())
+            summary = self.server.map_data.summary()
+            body = json.dumps(summary, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            return self._bytes(200, FILE_TYPES["json"], body)
         if path == "/api/map/lodging":
             try:
                 query = parse_qs(request.query, max_num_fields=10, keep_blank_values=True)

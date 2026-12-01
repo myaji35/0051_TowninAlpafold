@@ -47,6 +47,7 @@ function createNationwideMap() {
   }
 
   function renderRanks(rows) {
+    if (!summary) return;
     const key = $("map-sort").value;
     const collected = rows.filter(row => row[key] != null).sort((a, b) => b[key] - a[key]).slice(0, 12);
     const date = field => rows.map(row => row[field]).filter(Boolean).sort().at(-1) || "미수집";
@@ -274,15 +275,27 @@ function createNationwideMap() {
       return;
     }
     started = true;
-    status("map-status", "전국 자료를 불러오는 중입니다.");
+    refreshProperties();
+    const progress = $("map-progress");
+    progress.hidden = false;
+    const startedAt = performance.now();
+    function showProgress() {
+      const remaining = 20 - Math.floor((performance.now() - startedAt) / 1000);
+      status("map-loading-status", remaining > 0 ? "전국 자료 준비 중 · 약 " + remaining + "초" : "전국 자료 준비 중");
+    }
+    showProgress();
+    const progressTimer = setInterval(showProgress, 1000);
     request("/api/map/summary").then(data => {
       summary = data;
       fillOptions(province, [...new Set(summary.districts.map(row => row.province))].map(name => [name, name]));
       refreshDistricts();
       refreshProperties();
       refreshLayers();
-      status("map-status", "");
-    }).catch(error => reportError("map-status", error));
+    }).catch(error => reportError("map-status", error)).finally(() => {
+      clearInterval(progressTimer);
+      status("map-loading-status", "");
+      progress.hidden = true;
+    });
     if ($("send-case")) request("/api/admin/map/cases").then(data => {
       cases = data.cases.map(item => ({...item, type:"의뢰 물건"}));
       refreshProperties();
