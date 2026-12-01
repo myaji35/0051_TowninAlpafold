@@ -11,12 +11,15 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 from uuid import uuid4
 
+from .autofill import autofill
 from .cli import generate
+from .studio import STUDIO_PAGE, analyze
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_ROOT = ROOT / "data_raw" / "feasibility"
 PRESETS_DIR = Path(__file__).resolve().parent / "presets"
 MAX_PDF_BYTES = 20 * 1024 * 1024
+MAX_JSON_BYTES = 1024 * 1024
 FILE_TYPES = {"html": "text/html; charset=utf-8", "pdf": "application/pdf", "json": "application/json; charset=utf-8"}
 OUTPUT_FILES = {f"{report}.{ext}" for report in ("review", "feasibility") for ext in FILE_TYPES} | {"form.html", "form.pdf"}
 SLUG = re.compile(r"[\w-]+")
@@ -67,7 +70,9 @@ iframe { display:block; width:100%; height:min(78vh,60rem); margin-top:1rem; bor
 #recent-empty { margin:.6rem 0 0; color:var(--muted); }
 @media (max-width:38rem) { .options { grid-template-columns:1fr; } button { width:100%; } }
 </style>
-<header><h1>1차 타당성 검토 양식</h1></header>
+<header><h1>1차 타당성 검토 양식</h1>
+  <a href="<!--STUDIO_URL-->" style="color:inherit">HappyBD 작업 화면(시제품) →</a>
+</header>
 <main>
   <section aria-label="물건 입력">
     <form id="generate-form" action="/generate" method="post">
@@ -254,8 +259,47 @@ def _page(presets, recent, base_path=""):
                     f'{html.escape(title)}</a></li>' for slug, title, filename in recent)
     page = PAGE.replace('action="/generate"', f'action="{base_path}/generate"').replace(
         'fetch("/generate?', f'fetch("{base_path}/generate?')
-    return page.replace("<!--RECENT_HIDDEN-->", "hidden" if recent else "").replace(
+    return page.replace("<!--STUDIO_URL-->", f"{base_path}/studio").replace(
+        "<!--RECENT_HIDDEN-->", "hidden" if recent else "").replace(
         "<!--RECENT-->", links).replace("<!--PRESETS-->", options)
+
+
+def _studio_page(presets, base_path):
+    labels = {
+        "yeoksam_hotel_mg_2026-11-24.json": "역삼역 신축호텔",
+        "sample_office_lease.json": "가상 오피스 임대",
+    }
+    options = "".join(
+        f'<option value="{html.escape(name)}">{html.escape(labels.get(name, f"프리셋 {index}"))}</option>'
+        for index, name in enumerate(presets, 1)
+    )
+    return STUDIO_PAGE.replace("<!--BASE-->", base_path).replace("<!--PRESETS-->", options)
+
+
+def _autofill_property(data):
+    address = data.get("address")
+    asset = data.get("asset_type")
+    scheme = data.get("scheme")
+    if not isinstance(address, str) or not address.strip():
+        return {"error": "주소를 입력해 주세요."}
+    if asset not in ("hotel", "office", "retail", "residential", "other") or scheme not in ("develop", "remodel", "hold"):
+        return {"error": "목록에서 자산유형과 사업방식을 선택해 주세요."}
+    revenue = ({"kind": "hotel", "adr": 0, "occupancy": 0} if asset == "hotel" else
+               {"kind": "lease", "monthly_rent_per_pyeong": 0, "vacancy": 0})
+    assumptions = {"meta": {"asset_type": asset, "scheme": scheme}, "acquisition": {"price": 0},
+                   "operation": {"revenue": revenue}}
+    try:
+        result = autofill(address.strip(), assumptions)
+        statuses = result.get("references", {}).get("lookup_status", {})
+        if statuses and all(source.get("status") == "error" for source in statuses.values()):
+            return {"error": "공공데이터를 찾지 못했습니다. 주소를 확인하거나 직접 입력해 주세요."}
+        return result
+    except Exception:
+        return {"error": "공공데이터를 불러오지 못했습니다. 잠시 후 다시 시도하거나 직접 입력해 주세요."}
+
+
+def _reject_json_constant(value):
+    raise ValueError("유한한 숫자만 입력할 수 있습니다.")
 
 
 class ReviewServer(ThreadingHTTPServer):
@@ -311,12 +355,26 @@ class ReviewHandler(BaseHTTPRequestHandler):
         if not self._local_host():
             return self._json(403, {"error": "로컬 주소에서 접속해 주세요."})
         try:
-            path = unquote(urlsplit(self.path).path, errors="strict")
+            request = urlsplit(self.path)
+            path = unquote(request.path, errors="strict")
         except (UnicodeError, ValueError):
             return self._json(404, {"error": "파일을 찾을 수 없습니다."})
         if path == "/":
             page = _page(_presets(self.server.presets_dir), _recent(self.server.output_root), self.server.base_path)
             return self._bytes(200, FILE_TYPES["html"], page.encode("utf-8"))
+        if path == "/studio":
+            page = _studio_page(_presets(self.server.presets_dir), self.server.base_path)
+            return self._bytes(200, FILE_TYPES["html"], page.encode("utf-8"))
+        if path == "/api/preset":
+            try:
+                query = parse_qs(request.query, max_num_fields=10, errors="strict")
+                preset = _presets(self.server.presets_dir).get(query.get("name", [""])[0])
+                if preset is None:
+                    return self._json(404, {"error": "목록에 있는 프리셋을 선택해 주세요."})
+                data = json.loads(preset.read_text(encoding="utf-8"))
+            except (OSError, ValueError, RecursionError):
+                return self._json(400, {"error": "프리셋을 읽지 못했습니다."})
+            return self._json(200, data)
         segments = path.split("/")
         if len(segments) == 4 and segments[:2] == ["", "out"]:
             file = _report_file(self.server.output_root, segments[2], segments[3])
@@ -333,6 +391,24 @@ class ReviewHandler(BaseHTTPRequestHandler):
                     return
         self._json(404, {"error": "파일을 찾을 수 없습니다."})
 
+    def _studio_post(self, path):
+        lengths = self.headers.get_all("Content-Length", [])
+        if (self.headers.get("Transfer-Encoding") or len(lengths) != 1
+                or not re.fullmatch(r"[0-9]{1,8}", lengths[0]) or int(lengths[0]) > MAX_JSON_BYTES):
+            return self._json(400, {"error": "요청 본문은 1MB 이하여야 합니다."})
+        try:
+            length = int(lengths[0])
+            body = self.rfile.read(length)
+            if len(body) != length:
+                raise ValueError
+            data = json.loads(body.decode("utf-8"), parse_constant=_reject_json_constant)
+            if not isinstance(data, dict):
+                raise ValueError
+            json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        except (ValueError, RecursionError, OSError):
+            return self._json(400, {"error": "올바른 JSON 객체를 보내 주세요."})
+        return self._json(200, analyze(data) if path == "/api/analyze" else _autofill_property(data))
+
     def do_POST(self):
         origin = self.headers.get("Origin")
         allowed_origins = (f'http://{self.headers.get("Host", "")}', self.server.public_origin)
@@ -341,6 +417,8 @@ class ReviewHandler(BaseHTTPRequestHandler):
             return self._json(403, {"error": "로컬 입력 화면에서 요청해 주세요."})
         try:
             request = urlsplit(self.path)
+            if request.path in ("/api/analyze", "/api/autofill"):
+                return self._studio_post(request.path)
             query = parse_qs(request.query, keep_blank_values=True, max_num_fields=10, errors="strict")
             address = query.get("address", [""])[0].strip()
             preset_name = query.get("preset", [""])[0]

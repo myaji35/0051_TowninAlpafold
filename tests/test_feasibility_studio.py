@@ -1,0 +1,197 @@
+import json
+import re
+from io import BytesIO
+from types import SimpleNamespace
+from urllib.parse import urlencode
+
+import pytest
+
+from feasibility import web
+from feasibility.studio import analyze
+
+HOTEL = "yeoksam_hotel_mg_2026-11-24.json"
+OFFICE = "sample_office_lease.json"
+YIELDS = (
+    "before_interest_on_cost_pct",
+    "after_interest_on_cost_pct",
+    "after_interest_on_equity_pct",
+)
+
+
+def _preset(name):
+    return json.loads((web.PRESETS_DIR / name).read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(("name", "total"), [(HOTEL, 30_295_800_000), (OFFICE, 1_050_000_000)])
+def test_analyze_preset(name, total):
+    result = analyze(_preset(name))
+    assert result["costs"]["total"] == pytest.approx(total)
+    expected = result["annual"]["before_interest"] / total * 100
+    assert result["yields"][YIELDS[0]] == pytest.approx(expected)
+    expected_after = result["annual"]["net"] / total * 100
+    assert result["yields"][YIELDS[1]] == pytest.approx(expected_after)
+    assert result["yields"][YIELDS[2]] == pytest.approx(
+        result["annual"]["net"] / (total - sum(result["loans"])) * 100
+    )
+    json.dumps(result, allow_nan=False)
+
+
+@pytest.mark.parametrize("data", [{}, {"meta": {"asset_type": "invalid"}}, None])
+def test_analyze_invalid_input(data):
+    result = analyze(data)
+    assert set(result) == {"error"}
+    assert any("가" <= char <= "힣" for char in result["error"])
+
+
+@pytest.fixture
+def server(tmp_path):
+    return SimpleNamespace(server_port=8765, output_root=tmp_path / "out",
+                           presets_dir=web.PRESETS_DIR, base_path="/feasibility", public_origin=None)
+
+
+def _request(server, method, path, body=b"", headers=None):
+    # Exercise HTTP parsing and routing without opening a network socket.
+    if isinstance(body, str):
+        body = body.encode("utf-8")
+    headers = {"Host": f"127.0.0.1:{server.server_port}", "Content-Length": str(len(body)), **(headers or {})}
+    head = [f"{method} {path} HTTP/1.1", *(f"{key}: {value}" for key, value in headers.items()), "", ""]
+    source = BytesIO("\r\n".join(head).encode("ascii") + body)
+    output = BytesIO()
+
+    class Handler(web.ReviewHandler):
+        def setup(self):
+            self.rfile = source
+            self.wfile = output
+
+        def finish(self):
+            self.wfile.flush()
+
+    Handler(None, ("127.0.0.1", 1), server)
+    head, body = output.getvalue().split(b"\r\n\r\n", 1)
+    return int(head.split()[1]), body.decode("utf-8")
+
+
+def _post(server, path, data, headers=None):
+    return _request(server, "POST", path, json.dumps(data), {"Content-Type": "application/json", **(headers or {})})
+
+
+def test_studio_page_and_presets(server):
+    status, page = _request(server, "GET", "/studio")
+    assert status == 200 and "HappyBD" in page
+    assert 'name="studio-base" content="/feasibility"' in page
+    assert HOTEL in page and OFFICE in page
+    assert 'href="/feasibility/studio"' in _request(server, "GET", "/")[1]
+    status, body = _request(server, "GET", "/api/preset?" + urlencode({"name": OFFICE}))
+    assert status == 200 and json.loads(body) == _preset(OFFICE)
+    assert _request(server, "GET", "/api/preset?name=../sample_office_lease.json")[0] == 404
+
+
+def test_studio_analysis_tabs_and_evaluation_dialog(server):
+    status, page = _request(server, "GET", "/studio")
+    assert status == 200
+    tablist = re.search(r'<div role="tablist"[^>]*>(.*?)</div>', page, re.DOTALL)
+    assert tablist is not None
+    tabs = re.findall(r'<button role="tab"[^>]*aria-controls="([^"]+)"[^>]*>([^<]+)</button>', tablist[1])
+    assert tabs == [
+        ("business-panel", "사업성"),
+        ("trades-panel", "주변 실거래 시세"),
+        ("district-panel", "상권분석"),
+        ("permitting-panel", "용도변경·인허가"),
+    ]
+    for panel, _ in tabs:
+        assert re.search(rf'<section id="{panel}"[^>]*role="tabpanel"', page)
+    assert re.search(r'<button[^>]*aria-haspopup="dialog"[^>]*>물건평가 의뢰 · 1건 30만원</button>', page)
+    dialog = re.search(r'<dialog id="evaluation-dialog"[^>]*>(.*?)</dialog>', page, re.DOTALL)
+    assert dialog is not None
+    assert "정식 평가는 담당자가 자료를 확인해 작성합니다. 의뢰 접수 기능은 준비 중입니다." in dialog[1]
+    assert not re.search(r'<(?:input|textarea|select)\b|contenteditable', dialog[1])
+    assert "주소를 넣으면 바로 분석합니다" in page
+
+
+def test_analyze_permitting_checks(server):
+    data = _preset(OFFICE)
+    data["site"].update(zoning="일반상업지역", coverage_limit_pct=60, far_base_pct=50,
+                        far_limit_pct=65, height_limit_m=40)
+    data["building"]["footprint_m2"] = 320
+    data["declared"] = {"coverage_pct": 60}
+    status, body = _post(server, "/api/analyze", data)
+    assert status == 200
+    result = json.loads(body)
+    assert result["permitting"] == {
+        "zoning": "일반상업지역",
+        "coverage_limit_pct": 60,
+        "far_base_pct": 50,
+        "far_limit_pct": 65,
+        "height_limit_m": 40,
+        "coverage_pct": 64,
+        "far_pct": pytest.approx(66.116),
+        "coverage_estimated": False,
+    }
+    warnings = {warning["code"]: warning for warning in result["warnings"]}
+    assert warnings["C8"]["declared"] == {"용적률": 65, "건폐율": 60}
+    assert warnings["C10"]["computed"] == {"건폐율": 64}
+
+
+def test_analyze_trade_comparison_from_input():
+    data = _preset(OFFICE)
+    assert "reason" in analyze(data)["trade_comparison"]
+    data["references"] = {"trade_prices": {"status": "ok", "trades": [
+        {"date": "2026-01-01", "land_area_m2": 500, "amount": 1_000_000_000},
+        {"date": "2026-02-01", "land_area_m2": 500, "amount": 2_000_000_000},
+    ]}}
+    comparison = analyze(data)["trade_comparison"]
+    assert comparison["count"] == 2
+    assert comparison["period"] == ("2026-01", "2026-02")
+    assert comparison["q1"] < comparison["median"] < comparison["q3"]
+    assert comparison["purchase_ratio"] == pytest.approx(1.5)
+    assert comparison["exit_ratio"] == pytest.approx(comparison["median"] / comparison["exit_unit_price"])
+
+
+def test_analyze_post(server):
+    status, body = _post(server, "/api/analyze", _preset(OFFICE))
+    assert status == 200 and json.loads(body) == analyze(_preset(OFFICE))
+    status, body = _post(server, "/api/analyze", {})
+    assert status == 200 and "error" in json.loads(body)
+
+
+@pytest.mark.parametrize("headers", [
+    {"Origin": "https://example.invalid"},
+    {"Sec-Fetch-Site": "cross-site"},
+    {"Host": "example.invalid"},
+])
+@pytest.mark.parametrize("path", ["/api/analyze", "/api/autofill"])
+def test_studio_post_security(server, path, headers):
+    assert _post(server, path, {}, headers)[0] == 403
+
+
+def test_studio_post_body_limit_and_json_validation(server):
+    status, body = _request(server, "POST", "/api/analyze", b"", {"Content-Length": str(1024 * 1024 + 1)})
+    assert status == 400 and "1MB" in json.loads(body)["error"]
+    assert _request(server, "POST", "/api/analyze", b"{bad")[0] == 400
+    assert _post(server, "/api/analyze", [])[0] == 400
+
+
+def test_autofill_preserves_sources_and_handles_failures(server, monkeypatch):
+    address = "가상시 예시동 100-1"
+    public = {"kind": "공공", "status": "ok", "source": "시험 자료"}
+    prop = _preset(OFFICE)
+    prop["site"]["parcels"][0]["source"] = {"area_m2": public}
+
+    def lookup(received, assumptions):
+        assert received == address
+        assert assumptions["meta"] == {"asset_type": "office", "scheme": "hold"}
+        return prop
+
+    payload = {"address": address, "asset_type": "office", "scheme": "hold"}
+    monkeypatch.setattr(web, "autofill", lookup)
+    status, body = _post(server, "/api/autofill", payload)
+    assert status == 200 and json.loads(body) == prop
+    assert analyze(json.loads(body))["facts"]["land_area"] == {"value": 500, "public": True}
+
+    def fail(*args):
+        raise OSError("private backend details")
+
+    monkeypatch.setattr(web, "autofill", fail)
+    status, body = _post(server, "/api/autofill", payload)
+    assert status == 200 and "직접 입력" in json.loads(body)["error"]
+    assert "private backend details" not in body
