@@ -27,7 +27,7 @@ KST = timezone(timedelta(hours=9))
 VWORLD_RETRY_DELAYS = (0.5, 1, 2, 3)
 VWORLD_TEMPORARY_CODES = {
     "SYSTEM_ERROR", "TEMPORARY_ERROR", "UNKNOWN_ERROR", "INTERNAL_ERROR",
-    "SERVER_ERROR", "REQUEST_TIMEOUT", "TIMEOUT", "SERVICE_UNAVAILABLE", "TOO_MANY_REQUESTS",
+    "SERVER_ERROR", "REQUEST_TIMEOUT", "TIMEOUT", "SERVICE_UNAVAILABLE",
 }
 LAND_EXTRA_FIELDS = {
     "road_frontage": ("roadSideCodeNm", "roadSideTpCodeNm"),
@@ -142,7 +142,9 @@ def _request(endpoint, **params):
         raise RuntimeError(f"HTTP {error.code}") from None
     except TimeoutError:
         raise RuntimeError("요청 시간 초과") from None
-    except (OSError, http.client.HTTPException, EOFError):
+    except (OSError, http.client.HTTPException, EOFError) as error:
+        if isinstance(error, urllib.error.URLError) and isinstance(error.reason, TimeoutError):
+            raise RuntimeError("요청 시간 초과") from None
         raise RuntimeError("네트워크 응답 수신 실패") from None
 
 
@@ -223,30 +225,26 @@ def _parcel_details(response, parcel_lookup):
 
 def resolve_address(addr, *, refresh=False):
     def fetch(key):
-        network_error = None
         for kind in ("PARCEL", "ROAD"):
+            response = _vworld_lookup("req/address", key, (), service="address", request="getcoord",
+                                      version="2.0", crs="epsg:4326", type=kind, address=addr,
+                                      refine="true", simple="false")
+            if response.get("status") != "OK":
+                continue
             try:
-                response = _vworld("req/address", key, service="address", request="getcoord",
-                                   version="2.0", crs="epsg:4326", type=kind, address=addr,
-                                   refine="true", simple="false")["response"]
-                if response.get("status") != "OK":
-                    continue
                 point = response["result"]["point"]
                 x, y = _number(point["x"]), _number(point["y"])
                 if x is None or y is None or not (-180 <= x <= 180 and -90 <= y <= 90):
                     continue
-            except RuntimeError as error:
-                network_error = error
-                continue
             except (ValueError, TypeError, AttributeError, KeyError):
                 continue
             details = _parcel_details(response, kind == "PARCEL")
             if not details["pnu"] or not details["parcel_address"]:
                 try:
-                    reverse = _vworld("req/address", key, service="address", request="getaddress",
-                                      version="2.0", crs="epsg:4326", type="PARCEL", point=f"{x},{y}",
-                                      simple="false")
-                    for item in _items(reverse["response"].get("result")):
+                    reverse = _vworld_lookup("req/address", key, (), service="address", request="getaddress",
+                                             version="2.0", crs="epsg:4326", type="PARCEL", point=f"{x},{y}",
+                                             simple="false")
+                    for item in _items(reverse.get("result")):
                         if str(item.get("type", "parcel")).lower() != "parcel" or not (item.get("text") or "").strip():
                             continue
                         reverse_details = _parcel_details({"refined": item, **item}, True)
@@ -254,13 +252,11 @@ def resolve_address(addr, *, refresh=False):
                         if details["pnu"]:
                             details["reason"] = None
                             break
-                except RuntimeError as error:
+                except LookupError as error:
                     return {**details, "x": x, "y": y, "status": "error", "reason": str(error)}
                 except (ValueError, TypeError, AttributeError, KeyError):
                     pass
             return {**details, "x": x, "y": y}
-        if network_error is not None:
-            raise network_error
         raise LookupError("지번·도로명 주소 조회 실패")
 
     return _lookup(_hash(addr.strip()), "address:v2", "브이월드 주소", "VWORLD_API_KEY", fetch, refresh)
@@ -270,7 +266,8 @@ def _vworld_block(payload, containers):
     if not isinstance(payload, dict):
         raise LookupError("브이월드 응답 형식 오류")
     if ("error" in payload or str(payload.get("status", "")).strip().upper() == "ERROR"
-            or payload.get("resultCode") not in (None, "", 0, "0", "00") or "field" in payload):
+            or any(payload.get(name) not in (None, "", 0, "0", "00") for name in ("resultCode", "errorCode"))
+            or "field" in payload):
         return payload
     for name in (*containers, "fields", "response"):
         if isinstance(payload.get(name), dict):
@@ -283,37 +280,42 @@ def _vworld_block(payload, containers):
     raise LookupError("브이월드 응답 항목 미확보")
 
 
-def _vworld_page(endpoint, key, pnu, page, containers):
+def _vworld_lookup(path, key, containers, **params):
     delays = VWORLD_RETRY_DELAYS
     for attempt in range(len(delays) + 1):
         if attempt:
             time.sleep(delays[attempt - 1])
         try:
-            payload = _vworld(f"ned/data/{endpoint}", key, pnu=pnu, numOfRows=100, pageNo=page)
+            payload = _vworld(path, key, **params)
         except RuntimeError as error:
             reason = str(error)  # _request has already removed the URL and credentials.
-            if reason.startswith("HTTP ") and reason not in ("HTTP 408", "HTTP 429") and not reason.startswith("HTTP 5"):
+            if reason not in ("요청 시간 초과", "HTTP 408") and not re.fullmatch(r"HTTP 5\d{2}", reason):
                 raise LookupError(f"브이월드 요청 실패({reason})") from None
-            error_label, detail = "브이월드 일시 오류", reason
+            detail = reason
             continue
         except (json.JSONDecodeError, UnicodeError):
-            error_label, detail = "브이월드 일시 오류", "응답 해석 실패"
-            continue
+            raise LookupError("브이월드 응답 해석 실패") from None
         block = _vworld_block(payload, containers)
         error = block.get("error")
         has_error = error is not None or str(block.get("status", "")).strip().upper() == "ERROR"
         error_code = (error.get("code") or error.get("resultCode") or error.get("errorCode")
                       if isinstance(error, dict) else error)
-        code = str(error_code or block.get("resultCode") or "").strip().upper()
+        code = str(error_code or block.get("errorCode") or block.get("resultCode")
+                   or (block.get("code") if has_error else "") or "").strip().upper()
         if code in ("", "0", "00") and not has_error:
             return block
         if code == "INCORRECT_KEY":
-            error_label, detail = "브이월드 인증 실패", code
-        elif code in VWORLD_TEMPORARY_CODES:
-            error_label, detail = "브이월드 일시 오류", code
-        else:
+            raise LookupError(f"브이월드 인증 실패({code})")
+        if code not in VWORLD_TEMPORARY_CODES:
+            if key.upper() not in code and re.fullmatch(r"[A-Z0-9_]{1,64}", code):
+                raise LookupError(f"브이월드 응답 오류({code})")
             raise LookupError("브이월드 응답 오류")
-    raise LookupError(f"{error_label}({detail}, {len(delays) + 1}회 재시도)")
+        detail = code
+    raise LookupError(f"브이월드 일시 오류({detail}, {len(delays) + 1}회 재시도)")
+
+
+def _vworld_page(endpoint, key, pnu, page, containers):
+    return _vworld_lookup(f"ned/data/{endpoint}", key, containers, pnu=pnu, numOfRows=100, pageNo=page)
 
 
 def _vworld_rows(endpoint, key, pnu, *containers):

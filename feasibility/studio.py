@@ -90,6 +90,12 @@ def analyze(data: dict) -> dict:
             if len(recent_trades) == 10:
                 break
         warnings = check(prop, result)
+        discrepancy = prop.references.get("land_area_discrepancy")
+        if discrepancy:
+            warnings.append({"code": "C11", "severity": "warn",
+                             "message": "자료 불일치: 토지특성과 건축물대장 대지면적이 1㎡ 넘게 다릅니다. 토지특성 면적을 사용했습니다.",
+                             "declared": {"건축물대장": f'{discrepancy["building"]:g}㎡'},
+                             "computed": {"토지특성": f'{discrepancy["land"]:g}㎡'}})
         for label, computed in (
             ("사업비 계", result["costs"]["total"]),
             ("월수익", result["monthly"]["net"]),
@@ -239,6 +245,8 @@ fieldset{min-width:0;margin:0;border:1px solid var(--line);border-radius:var(--r
 legend{padding:0 .25rem;font-weight:750}
 .number{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.65rem}
 .loan+.loan{border-top:1px solid var(--line);padding-top:.6rem}
+.estimated input{color:var(--muted)}
+.estimate-badge{display:inline-block;margin-inline-start:.35em;padding:0 .45em;border:1px solid var(--line);border-radius:var(--radius);font-size:.8em}
 .muted,.assumed{color:var(--muted);font-weight:400}
 .public{font-weight:750;color:var(--ink)}
 .status{min-height:1.35em;overflow-wrap:anywhere}
@@ -405,6 +413,7 @@ ul{padding:0;margin:0;list-style:none}
       <div><button id="example">전국 지도에서 예시 물건 보기</button></div>
     </section>
     <div id="business-results" class="flow" hidden>
+      <p id="evidence" class="muted" hidden></p>
       <dl class="summary-strip" id="summary-strip" aria-label="사업성 요약" hidden></dl>
       <iframe id="business-form" title="프로젝트 타당성분석 자료표" sandbox="allow-scripts" srcdoc="" hidden></iframe>
       <section id="comparison" class="block flow" hidden>
@@ -502,11 +511,35 @@ function post(path, data) {
   return request(path, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)});
 }
 async function requestForm(body) {
+  const appendix = property.references?.ledger_estimates ? assumptionTable() : "";
   const response = await fetch(base + "/api/form", {
     method:"POST", headers:{"Content-Type":"application/json"}, body
   });
   if (!response.ok) throw new Error((await response.json()).error || "자료표를 만들 수 없습니다.");
-  return response.text();
+  const page = await response.text();
+  return appendix ? page.replace("</main>", () => appendix + "</main>") : page;
+}
+function assumptionTable() {
+  const table = node("table", null, "sheet");
+  table.append(node("caption", "변수값과 자료 근거"));
+  const rows = node("tbody");
+  table.append(rows);
+  for (const {path, label, format} of assumptionFields) {
+    const source = property.references.assumption_sources?.[path];
+    const value = assumptionValue(property, path);
+    if (!source || value == null) continue;
+    const row = node("tr");
+    const heading = node("th", label);
+    heading.scope = "row";
+    const cell = node("td", format(value));
+    cell.style.color = "#586e7a";
+    const badge = node("small", source);
+    badge.style.cssText = "margin-inline-start:.5em;padding:0 .4em;border:1px solid currentColor;border-radius:.35em";
+    cell.append(badge);
+    row.append(heading, cell);
+    rows.append(row);
+  }
+  return table.outerHTML;
 }
 let formFrame = $("business-form");
 let pendingForm = "";
@@ -540,6 +573,77 @@ function reportError(id, error) {
 function initialRevenue(asset) {
   return asset === "hotel" ? {kind:"hotel", adr:0, occupancy:0}
     : {kind:"lease", monthly_rent_per_pyeong:0, vacancy:0};
+}
+const assumptionFields = [];
+function assumptionValue(data, path) {
+  return path.split(".").reduce((block, key) => block?.[key], data);
+}
+function setAssumption(data, path, value, source) {
+  const keys = path.split(".");
+  const key = keys.pop();
+  const target = keys.reduce((block, part) => block[part], data);
+  if (value == null) delete target[key];
+  else target[key] = value;
+  data.references ??= {};
+  data.references.assumption_sources ??= {};
+  if (value == null) delete data.references.assumption_sources[path];
+  else data.references.assumption_sources[path] = source;
+}
+function applyLedgerDefaults(data, previous, preserve, sameAddress) {
+  const ledger = data.references?.ledger_estimates;
+  if (!ledger) return data;
+  const source = ledger.source;
+  const previousSources = previous.references?.assumption_sources || {};
+  const keep = path => sameAddress && (previousSources[path] === "수기" ||
+    (preserve && !previous.references?.ledger_estimates && assumptionValue(previous, path) != null));
+  data.references.assumption_sources = {};
+  const put = (path, value) => {
+    if (keep(path)) setAssumption(data, path, assumptionValue(previous, path), "수기");
+    else setAssumption(data, path, value, source);
+  };
+  if (previousSources["meta.scheme"] === "수기" || (preserve && !previous.references?.ledger_estimates)) {
+    setAssumption(data, "meta.scheme", previous.meta.scheme, "수기");
+  } else if (ledger.values["meta.scheme"]) {
+    setAssumption(data, "meta.scheme", ledger.values["meta.scheme"], source);
+  }
+  data.acquisition = {...(sameAddress ? previous.acquisition : data.acquisition)};
+  put("acquisition.price", ledger.values["acquisition.price"]);
+  if (ledger.purchase_basis.multiplier != null) {
+    put("references.price_multiplier", ledger.purchase_basis.multiplier);
+    if (!keep("acquisition.price")) {
+      put("acquisition.price", Math.round(ledger.purchase_basis.official_total * data.references.price_multiplier));
+    }
+  }
+  data.construction = preserve ? {...previous.construction} : {};
+  put("construction.cost_per_pyeong", data.meta.scheme === "develop" ? ledger.construction_cost : 0);
+  const keepFinancing = preserve && previous.financing && (previous.references?.ledger_estimates ||
+    previous.financing.tranches.length);
+  data.financing = keepFinancing ? copy(previous.financing) : {tranches:[{name:"담보대출"}]};
+  data.references.loan_ratios = preserve ? {...previous.references?.loan_ratios} : {};
+  if (!keepFinancing) {
+    put("references.loan_ratios.0", ledger.values["financing.tranches.0.ratio"]);
+    put("financing.tranches.0.interest_rate", ledger.values["financing.tranches.0.interest_rate"]);
+  }
+  data.operation = preserve ? copy(previous.operation) : {revenue:initialRevenue(data.meta.asset_type)};
+  if (data.operation.revenue.kind !== "sale") {
+    for (const [field, value] of Object.entries(ledger.operations[data.meta.asset_type])) {
+      const path = field === "expense_rate" ? "operation.expense_rate" : "operation.revenue." + field;
+      if (field !== "expense_rate" || data.operation.monthly_expense == null) put(path, value);
+    }
+  }
+  data.exit = preserve && previous.exit ? {...previous.exit} : {};
+  for (const field of ["method", "cap_rate", "cost_rate"]) {
+    put("exit." + field, ledger.values["exit." + field]);
+  }
+  for (const [path, provenance] of Object.entries(previousSources)) {
+    const loanInput = keepFinancing && (path.startsWith("financing.") || path.startsWith("references.loan_ratios."));
+    const retainedManual = preserve && provenance === "수기";
+    if ((loanInput || retainedManual) && assumptionValue(data, path) === assumptionValue(previous, path)
+        && assumptionValue(data, path) != null) {
+      data.references.assumption_sources[path] ??= provenance;
+    }
+  }
+  return data;
 }
 function blankProperty() {
   return {
@@ -765,6 +869,15 @@ function schedule() {
       ? "분석하려면 공공데이터를 불러오거나 토지 면적을 입력해 주세요." : "");
     return;
   }
+  if (property.references?.ledger_estimates && property.acquisition.price == null) {
+    renderAnalysis(null);
+    status("analysis-status", "분석하려면 매입가를 입력해 주세요.");
+    return;
+  }
+  for (const [index, ratio] of Object.entries(property.references?.loan_ratios || {})) {
+    const loan = property.financing.tranches[index];
+    if (loan) loan.amount = Math.round(property.acquisition.price * ratio);
+  }
   status("analysis-status", "계산 중…");
   timer = setTimeout(async () => {
     if (version !== revision) return;
@@ -784,7 +897,7 @@ function schedule() {
       if (form.status === "fulfilled") {
         pendingForm = form.value;
         showForm();
-        status("analysis-status", "");
+        status("analysis-status", result.error || "", Boolean(result.error));
       } else {
         clearForm();
         reportError("analysis-status", form.reason);
@@ -816,9 +929,26 @@ function edit(update) {
 }
 
 function numeric(parent, label, value, update, options = {}) {
-  const {scale = 1, step = "any", sliderStep = step, digits, min = 0, max, extent = 100, derived, disabled = false} = options;
+  const {path, scale = 1, step = "any", sliderStep = step, digits, min = 0, max, extent = 100, derived, disabled = false} = options;
   const group = node("div", null, "fields");
   const caption = node("label", label);
+  const badge = node("small", "", "estimate-badge muted");
+  const showSource = () => {
+    const source = path && property.references?.assumption_sources?.[path];
+    badge.hidden = !source;
+    badge.textContent = source || "";
+    group.classList.toggle("estimated", source === "추정");
+  };
+  showSource();
+  if (path) {
+    caption.append(badge);
+    assumptionFields.push({path, label, format:stored => displayValue(stored / scale)});
+  }
+  const changeValue = stored => {
+    update(stored);
+    if (path) setAssumption(property, path, stored, "수기");
+    showSource();
+  };
   const field = node("input");
   field.type = "number";
   field.disabled = disabled;
@@ -850,17 +980,21 @@ function numeric(parent, label, value, update, options = {}) {
   field.addEventListener("input", () => {
     if (!field.value || !field.validity.valid) return;
     setRange(field.valueAsNumber);
-    edit(() => update(field.valueAsNumber * scale));
+    edit(() => changeValue(field.valueAsNumber * scale));
   });
   field.addEventListener("change", () => {
     if (!field.value || !field.validity.valid) field.reportValidity();
-    else field.value = displayValue(field.valueAsNumber);
+    else {
+      field.value = displayValue(field.valueAsNumber);
+      if (options.refresh) renderVariables();
+    }
   });
   field.required = true;
   slider.addEventListener("input", () => {
     field.value = slider.value;
-    edit(() => update(slider.valueAsNumber * scale));
+    edit(() => changeValue(slider.valueAsNumber * scale));
   });
+  if (options.refresh) slider.addEventListener("change", renderVariables);
   if (derived) derivedControls.push(() => {
     const stored = derived();
     if (stored != null && document.activeElement !== field && document.activeElement !== slider) setValue(stored);
@@ -906,7 +1040,7 @@ function revenueRows() {
   return property.building.floors.filter(floor => !floor.revenue);
 }
 function renderVariables() {
-  derivedControls.length = 0;
+  derivedControls.length = assumptionFields.length = 0;
   const variables = $("variables");
   variables.replaceChildren();
   const hasProperty = Boolean(selected || preset || property.site.address ||
@@ -922,20 +1056,41 @@ function renderVariables() {
   numeric(land, "토지 면적(㎡)", landArea, value => {
     property.site.parcels = [{lot:lotFromAddress(property.site.address), area_m2:value, source:"수기"}];
   }, {...areaInput, min:.01, disabled:!manualArea});
+  const areaSource = parcels[0]?.source?.area_m2?.source;
+  if (areaSource === "건축물대장 대지면적") land.append(node("p", areaSource, "muted"));
 
   const {acquisition, construction, financing, operation} = property;
   const purchase = fieldset("매입");
-  numeric(purchase, "매입가 (만원)", acquisition.price, value => acquisition.price = value, {...moneyInput, extent:100000});
+  const ledger = property.references?.ledger_estimates;
+  const basis = ledger?.purchase_basis;
+  const setPurchasePrice = numeric(purchase, "매입가 (만원)", acquisition.price, value => acquisition.price = value, {...moneyInput, extent:100000, path:"acquisition.price"});
+  if (basis?.trade_price != null) purchase.append(node("p", "산정 근거 · 주변 건물 통째 실거래 토지평당가 중위값", "muted"));
+  if (basis?.official_total != null) {
+    numeric(purchase, "공시지가 시세 배수", property.references.price_multiplier, value => {
+      if (property.references.assumption_sources["acquisition.price"] === "추정") {
+        const price = Math.round(basis.official_total * value);
+        setAssumption(property, "acquisition.price", price, "추정");
+        setPurchasePrice(price);
+      }
+    }, {extent:4, sliderStep:.1, path:"references.price_multiplier"});
+  }
   numeric(purchase, "취득세율 (%)", acquisition.tax_rate ?? .046, value => acquisition.tax_rate = value, rateInput);
 
   const works = fieldset("공사");
+  const schemeLabel = {hold:"보유·운영", develop:"신축", remodel:"리모델링"};
+  const schemeSource = property.references?.assumption_sources?.["meta.scheme"];
+  if (ledger) {
+    select(works, "사업방식", Object.entries(schemeLabel), property.meta.scheme, setScheme);
+    if (schemeSource) works.lastElementChild.append(node("small", schemeSource, "estimate-badge muted"));
+    assumptionFields.push({path:"meta.scheme", label:"사업방식", format:value => schemeLabel[value]});
+  }
   numeric(works, "평당 공사비 (만원)", construction.cost_per_pyeong ?? 0, value => {
     construction.cost_per_pyeong = value;
     if (property.meta.scheme === "remodel" && construction.area_pyeong == null && construction.area_m2 == null) {
       construction.area_m2 = floorArea();
       setConstructionArea(construction.area_m2);
     }
-  }, {...moneyInput, extent:1500});
+  }, {...moneyInput, extent:1500, path:"construction.cost_per_pyeong"});
   const setConstructionArea = numeric(works, "공사 면적 (㎡)", construction.area_m2 ?? (construction.area_pyeong != null
     ? construction.area_pyeong * squareMetresPerPyeong : property.meta.scheme === "develop" ? floorArea() : 0), value => {
     delete construction.area_pyeong;
@@ -947,17 +1102,45 @@ function renderVariables() {
     const row = node("div", null, "loan fields");
     const heading = node("div", null, "heading");
     const remove = button("삭제", () => {
-      edit(() => financing.tranches.splice(index, 1));
+      edit(() => {
+        financing.tranches.splice(index, 1);
+        const sources = property.references?.assumption_sources || {};
+        for (const path of Object.keys(sources)) {
+          const match = path.match(/^(financing\.tranches\.|references\.loan_ratios\.)(\d+)(.*)$/);
+          if (!match || Number(match[2]) < index) continue;
+          const provenance = sources[path];
+          delete sources[path];
+          if (Number(match[2]) > index) sources[match[1] + (Number(match[2]) - 1) + match[3]] = provenance;
+        }
+        const ratios = property.references?.loan_ratios;
+        if (ratios) {
+          delete ratios[index];
+          for (const key of Object.keys(ratios)) {
+            if (Number(key) <= index) continue;
+            ratios[Number(key) - 1] = ratios[key];
+            delete ratios[key];
+          }
+        }
+      });
       renderVariables();
     });
     remove.setAttribute("aria-label", loan.name + " 삭제");
     heading.append(node("h3", loan.name), remove);
     row.append(heading);
-    numeric(row, "대출 금액 (만원)", loan.amount ?? result?.loans[index], value => {
+    const loanPath = "financing.tranches." + index;
+    const ratioPath = "references.loan_ratios." + index;
+    const ratio = property.references?.loan_ratios?.[index];
+    numeric(row, "대출 금액 (만원)", loan.amount ?? result?.loans?.[index], value => {
       delete loan.ratio;
+      if (ratio != null) setAssumption(property, ratioPath, null, "수기");
       loan.amount = value;
-    }, {...moneyInput, extent:100000, derived:() => loan.ratio == null ? null : result?.loans[index]});
-    numeric(row, "금리 (%)", loan.interest_rate, value => loan.interest_rate = value, rateInput);
+    }, {...moneyInput, refresh:ratio != null, extent:100000, path:loanPath + ".amount",
+        derived:() => loan.ratio != null ? result?.loans?.[index] : loan.amount});
+    if (ratio != null) {
+      numeric(row, "매입가 대비 대출 (%)", ratio, () => {}, {...rateInput, path:ratioPath});
+    }
+    numeric(row, "금리 (%)", loan.interest_rate, value => loan.interest_rate = value,
+      {...rateInput, path:loanPath + ".interest_rate"});
     funds.append(row);
   });
   funds.append(button("대출 추가", () => {
@@ -969,29 +1152,34 @@ function renderVariables() {
   const revenue = operation.revenue;
   if (property.meta.asset_type === "hotel") {
     const rooms = revenue.rooms ?? revenueRows().reduce((sum, floor) => sum + (floor.rooms || 0), 0);
-    numeric(operations, "객실수 (실)", rooms, value => revenue.rooms = value, {step:1});
-    numeric(operations, "객단가 (만원)", revenue.adr ?? 0, value => revenue.adr = value, moneyInput);
-    numeric(operations, "가동률 (%)", revenue.occupancy ?? 0, value => revenue.occupancy = value, rateInput);
+    numeric(operations, "객실수 (실)", rooms, value => revenue.rooms = value, {step:1, sliderStep:1, path:"operation.revenue.rooms"});
+    numeric(operations, "객단가 (만원)", revenue.adr ?? 0, value => revenue.adr = value, {...moneyInput, path:"operation.revenue.adr"});
+    numeric(operations, "가동률 (%)", revenue.occupancy ?? 0, value => revenue.occupancy = value, {...rateInput, path:"operation.revenue.occupancy"});
     numeric(operations, "운영비율 (%)", operation.expense_rate ?? (operation.monthly_expense == null ? 0 : null), value => {
-      delete operation.monthly_expense;
+      setAssumption(property, "operation.monthly_expense", null, "수기");
       operation.expense_rate = value;
-    }, {...rateInput, derived:() => operation.expense_rate == null && result?.annual.revenue
+    }, {...rateInput, path:"operation.expense_rate", derived:() => operation.expense_rate == null && result?.annual?.revenue
       ? result.annual.expense / result.annual.revenue : null});
   } else if (revenue.kind === "sale" || (revenue.kind == null && revenue.price_per_pyeong != null)) {
     operations.append(node("p", "이 프리셋은 분양 수입 가정을 사용합니다.", "muted"));
   } else {
     const area = revenue.area_m2 ?? revenueRows().filter(floor => floor.level === "above")
       .reduce((sum, floor) => sum + (floor.lease_area_m2 ?? floor.area_m2), 0);
-    numeric(operations, "임대 면적 (㎡)", area, value => revenue.area_m2 = value, areaInput);
+    numeric(operations, "임대 면적 (㎡)", area, value => revenue.area_m2 = value, {...areaInput, path:"operation.revenue.area_m2"});
     numeric(operations, "평당 월임대료 (만원)", revenue.monthly_rent_per_pyeong ?? 0,
-      value => revenue.monthly_rent_per_pyeong = value, moneyInput);
-    numeric(operations, "공실률 (%)", revenue.vacancy ?? 0, value => revenue.vacancy = value, rateInput);
+      value => revenue.monthly_rent_per_pyeong = value, {...moneyInput, path:"operation.revenue.monthly_rent_per_pyeong"});
+    numeric(operations, "공실률 (%)", revenue.vacancy ?? 0, value => revenue.vacancy = value, {...rateInput, path:"operation.revenue.vacancy"});
     numeric(operations, "월 관리비 수입 (만원)", revenue.monthly_management_income ?? 0,
       value => revenue.monthly_management_income = value, moneyInput);
+    if (ledger) numeric(operations, "운영비율 (%)", operation.expense_rate, value => {
+      setAssumption(property, "operation.monthly_expense", null, "수기");
+      operation.expense_rate = value;
+    }, {...rateInput, path:"operation.expense_rate"});
     numeric(operations, "월 운영비 (만원)", operation.monthly_expense ?? (operation.expense_rate != null ? null : 0), value => {
-      delete operation.expense_rate;
+      setAssumption(property, "operation.expense_rate", null, "수기");
       operation.monthly_expense = value;
-    }, {...moneyInput, derived:() => operation.expense_rate != null && result ? result.annual.expense / 12 : null});
+    }, {...moneyInput, refresh:operation.expense_rate != null, path:"operation.monthly_expense",
+        derived:() => operation.expense_rate != null && result?.annual ? result.annual.expense / 12 : null});
   }
 
   const disposition = fieldset("매각");
@@ -999,19 +1187,33 @@ function renderVariables() {
   select(disposition, "매각 방식", [["","미설정"],["price","매각가 직접 입력"],["price_per_pyeong","평당가"],["cap_rate","환원율"]],
     plan.method || "", method => {
       property.exit = method ? {...plan, method} : null;
-      if (method) property.exit[method] ??= method === "cap_rate" ? .05 : 0;
+      if (method) setAssumption(property, "exit.method", method, "수기");
+      else {
+        for (const path of Object.keys(property.references?.assumption_sources || {})) {
+          if (path.startsWith("exit.")) delete property.references.assumption_sources[path];
+        }
+      }
+      if (method && property.exit[method] == null) {
+        const cap = ledger?.values["exit.cap_rate"];
+        setAssumption(property, "exit." + method, method === "cap_rate" ? cap ?? .05 : 0,
+          method === "cap_rate" && cap ? "추정" : "수기");
+      }
       if (method === "price_per_pyeong") property.exit.basis ??= "land";
     });
   if (!plan.method) return;
+  const methodLabel = {price:"매각가 직접 입력", price_per_pyeong:"평당가", cap_rate:"환원율"}[plan.method];
+  const methodSource = property.references?.assumption_sources?.["exit.method"];
+  if (methodSource) disposition.lastElementChild.append(node("small", methodSource, "estimate-badge muted"));
+  assumptionFields.push({path:"exit.method", label:"매각 방식", format:() => methodLabel});
   if (plan.method === "price_per_pyeong") {
     numeric(disposition, "매각 평당가 (만원)", plan.price_per_pyeong, value => plan.price_per_pyeong = value, moneyInput);
     select(disposition, "평당가 기준", [["land","토지"],["building","건물"]], plan.basis, value => plan.basis = value);
   } else if (plan.method === "price") {
     numeric(disposition, "매각가 (만원)", plan.price, value => plan.price = value, {...moneyInput, extent:100000});
   } else {
-    numeric(disposition, "환원율 (%)", plan.cap_rate, value => plan.cap_rate = value, {...rateInput, min:.01});
+    numeric(disposition, "환원율 (%)", plan.cap_rate, value => plan.cap_rate = value, {...rateInput, min:.01, path:"exit.cap_rate"});
   }
-  numeric(disposition, "매각비용률 (%)", plan.cost_rate, value => plan.cost_rate = value, rateInput);
+  numeric(disposition, "매각비용률 (%)", plan.cost_rate, value => plan.cost_rate = value, {...rateInput, path:"exit.cost_rate"});
   numeric(disposition, "세율 (%)", plan.tax_rate, value => plan.tax_rate = value, rateInput);
 }
 
@@ -1307,16 +1509,31 @@ function warningItem(warning) {
 }
 
 function renderAnalysis(data) {
+  const refs = property.references;
+  const evidence = $("evidence");
+  evidence.hidden = !refs?.lookup_status && !property.registry && !data;
+  const lookupLabel = label => {
+    const lookup = refs?.lookup_status?.[label];
+    if (lookup?.status === "ok") return label + " ✓ 확보";
+    if (lookup?.status === "partial") return label + " △ 일부 확보 (" + (lookup.reason || "일부 항목 누락") + ")";
+    return label + " ✗ 미확보 (" + (lookup?.reason || "조회 자료 없음") + ")";
+  };
+  const estimates = Object.entries(refs?.assumption_sources || {}).filter(([path, source]) =>
+    source === "추정" && assumptionValue(property, path) != null &&
+    (path !== "exit.cap_rate" || property.exit?.method === "cap_rate")).length;
+  evidence.textContent = ["자료 근거", lookupLabel("건축물대장"), lookupLabel("토지이용계획"),
+    lookupLabel("토지특성"), property.registry ? "등기부 첨부" : "등기부 미첨부",
+    "추정값 " + estimates + "개"].join(" / ");
   const sale = data?.exit;
   const net = sale?.net_profit != null;
   const summary = [
-    ["총사업비", amount(data?.costs.total)],
-    ["연 순수익 (이자 후)", amount(data?.annual.net)],
-    ...Object.entries(yieldLabels).map(([key,label]) => ["수익률 · " + label, percent(data?.yields[key])]),
+    ["총사업비", amount(data?.costs?.total)],
+    ["연 순수익 (이자 후)", amount(data?.annual?.net)],
+    ...Object.entries(yieldLabels).map(([key,label]) => ["수익률 · " + label, percent(data?.yields?.[key])]),
     [net ? "순 매각차익" : "매각차익 (비용·세금 전)", amount(net ? sale.net_profit : sale?.gross_profit)]
   ];
   const strip = $("summary-strip");
-  strip.hidden = !data;
+  strip.hidden = !data || Boolean(data.error);
   strip.replaceChildren(...summary.map(([label, value]) => {
     const item = node("div");
     item.append(node("dt", label), node("dd", value, "assumed"));
@@ -1325,7 +1542,7 @@ function renderAnalysis(data) {
   if (!data) clearForm();
   renderTrade(data?.trade_comparison);
   renderDistrict(data?.district);
-  renderPermitting(data);
+  renderPermitting(data?.error ? null : data);
   renderLodging(data?.lodging_review);
   const checks = data?.warnings || [];
   $("permitting-warnings").replaceChildren(...checks.filter(warning => ["C8", "C10"].includes(warning.code)).map(warningItem));
@@ -1375,7 +1592,9 @@ $("address").onchange = () => {
       property.site = {address, parcels:property.site.parcels.filter(parcel => parcel.source === "수기")};
       property.building = {floors:[]};
     }
+    const schemeSource = property.references?.assumption_sources?.["meta.scheme"];
     delete property.references;
+    if (schemeSource === "수기") setAssumption(property, "meta.scheme", property.meta.scheme, "수기");
     result = null;
     property.site.address = address;
     property.meta.project_name = projectName(property);
@@ -1392,24 +1611,44 @@ $("address").onchange = () => {
 $("assets").onchange = event => {
   edit(() => {
     const asset = event.target.value;
-    if ((asset === "hotel") !== (property.meta.asset_type === "hotel")) {
-      property.operation.revenue = initialRevenue(asset);
+    const oldAsset = property.meta.asset_type;
+    const switchingKind = (asset === "hotel") !== (oldAsset === "hotel");
+    if (switchingKind) property.operation.revenue = initialRevenue(asset);
+    const ledger = property.references?.ledger_estimates;
+    if (ledger && property.operation.revenue.kind !== "sale") {
+      const sources = property.references.assumption_sources;
+      if (switchingKind) {
+        for (const path of Object.keys(sources)) {
+          if (path.startsWith("operation.revenue.")) delete sources[path];
+        }
+      }
+      for (const [field, value] of Object.entries(ledger.operations[asset])) {
+        const path = field === "expense_rate" ? "operation.expense_rate" : "operation.revenue." + field;
+        if (sources[path] !== "수기" && (field !== "expense_rate" || property.operation.monthly_expense == null)) {
+          setAssumption(property, path, value, ledger.source);
+        }
+      }
     }
     property.meta.asset_type = asset;
   });
   renderVariables();
 };
 $("scheme").onchange = () => {
-  edit(() => {
-    const scheme = $("scheme").value;
-    property.meta.scheme = scheme;
-    const construction = property.construction;
-    if (scheme === "remodel" && construction.cost_per_pyeong && construction.area_m2 == null && construction.area_pyeong == null) {
-      construction.area_m2 = floorArea();
-    }
-  });
+  edit(() => setScheme($("scheme").value));
   renderVariables();
 };
+function setScheme(scheme) {
+  setAssumption(property, "meta.scheme", scheme, "수기");
+  $("scheme").value = scheme;
+  const ledger = property.references?.ledger_estimates;
+  const construction = property.construction;
+  if (ledger && property.references.assumption_sources["construction.cost_per_pyeong"] !== "수기") {
+    setAssumption(property, "construction.cost_per_pyeong", scheme === "develop" ? ledger.construction_cost : 0, ledger.source);
+  }
+  if (scheme === "remodel" && construction.cost_per_pyeong && construction.area_m2 == null && construction.area_pyeong == null) {
+    construction.area_m2 = floorArea();
+  }
+}
 $("add-scenario").onclick = () => {
   if (!$("address").value.trim()) {
     status("register-status", "주소를 입력해 주세요.", true);
@@ -1571,10 +1810,13 @@ async function autofill() {
       preset = "";
     }
     const hasParcels = found.site.parcels.length > 0;
-    if (!hasParcels) found.site.parcels = property.site.parcels;
-    if (!found.building.floors.length) found.building.floors = property.building.floors;
+    const sameAddress = addressKey(property.site.address) === addressKey(found.site.address);
+    if (sameAddress && !hasParcels) found.site.parcels = property.site.parcels;
+    if (sameAddress && !found.building.floors.length) found.building.floors = property.building.floors;
     const data = {...property, ...found, operation:property.operation, acquisition:property.acquisition};
-    if (addressKey(property.site.address) !== addressKey(found.site.address)) delete data.registry;
+    const preserve = sameAddress && Boolean(selected || preset || property.references?.ledger_estimates);
+    applyLedgerDefaults(data, property, preserve, sameAddress);
+    if (!sameAddress) delete data.registry;
     install(data, preset, null, {save:autosave || !preset || selected !== null});
     showSaved();
     status("register-status", hasParcels

@@ -4,7 +4,8 @@ import re
 from copy import deepcopy
 
 from . import fetch
-from .checks import _normalized_lot
+from .checks import _normalized_lot, address_lot
+from .estimates import ledger_estimates
 from .zoning_rules import RULE_FIELDS, zoning_limits
 
 PARCEL_FIELDS = ("lot", "area_m2", "land_category", "official_price_per_m2")
@@ -139,6 +140,22 @@ def autofill(address, assumptions=None, *, refresh=False):
     parcel = {"source": {}}
     _copy_fields(parcel, located, ("lot",))
     _copy_fields(parcel, land, ("area_m2", "land_category", "official_price_per_m2", "year"))
+    register_title = register.get("title", {})
+    title_area = register_title.get("land_area_m2") if "title" not in register.get("unavailable", {}) else None
+    land_area = parcel.get("area_m2") if land.get("status") == "ok" else None
+    area_discrepancy = None
+    if title_area and title_area > 0:
+        if not land_area or land_area <= 0:
+            parcel["area_m2"] = title_area
+            parcel["source"]["area_m2"] = _source({
+                **register, "source": "건축물대장 대지면적", "status": "ok", "reason": None,
+            })
+        elif abs(land_area - title_area) > 1:
+            area_discrepancy = {"land": land_area, "building": title_area}
+    if parcel.get("area_m2", 0) > 0 and not parcel.get("lot"):
+        lot = address_lot(located.get("parcel_address") or address)
+        if lot:
+            parcel["lot"], parcel["source"]["lot"] = lot, "수기"
     if parcel.get("lot") and parcel.get("area_m2", 0) > 0:
         site["parcels"].append(parcel)
     else:
@@ -164,7 +181,6 @@ def autofill(address, assumptions=None, *, refresh=False):
         title_status = {"status": "ok", "reason": None}
     title_fields = ("total_area_m2", "coverage_pct", "far_pct", "footprint_m2",
                     "main_use", "approval_date", "above_floors", "below_floors")
-    register_title = register.get("title", {})
     _copy_fields(building, {**register, **register_title, **title_status}, title_fields)
     building_extra_fields = ("violation", *fetch.BUILDING_EXTRA_TEXT_FIELDS, *fetch.BUILDING_EXTRA_MEASUREMENTS,
                              *fetch.BUILDING_EXTRA_COUNTS)
@@ -191,4 +207,7 @@ def autofill(address, assumptions=None, *, refresh=False):
         if not isinstance(assumptions, dict):
             raise ValueError("수기 가정은 JSON 객체여야 합니다.")
         _apply_assumptions(data, assumptions, register)
+    if area_discrepancy:
+        data["references"]["land_area_discrepancy"] = area_discrepancy
+    data["references"]["ledger_estimates"] = ledger_estimates(site, building, trades)
     return data

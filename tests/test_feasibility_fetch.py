@@ -247,7 +247,7 @@ def test_vworld_retries_only_failed_page_and_uses_latest_year(fake_api, monkeypa
         page = int(query["pageNo"][0])
         calls.append(page)
         if calls == [1, 2]:
-            payload = {"landCharacteristicss": {"resultCode": "INCORRECT_KEY", "resultMsg": "인증키 정보 오류"}}
+            payload = {"landCharacteristicss": {"resultCode": "SYSTEM_ERROR"}}
         elif calls == [1, 2, 2]:
             payload = {"resultCode": "TEMPORARY_ERROR"}
         else:
@@ -260,7 +260,7 @@ def test_vworld_retries_only_failed_page_and_uses_latest_year(fake_api, monkeypa
     assert calls == [1, 2, 2, 2]
 
 
-def test_vworld_exhausts_retries_and_requeries_old_error_cache(fake_api, monkeypatch, capsys):
+def test_vworld_authentication_fails_once_and_requeries_old_error_cache(fake_api, monkeypatch, capsys):
     path = fetch.CACHE_DIR / f"{PNU}.json"
     path.parent.mkdir()
     path.write_text(json.dumps({"land:v2": {"status": "error", "reason": "오래된 오류"}}))
@@ -268,7 +268,7 @@ def test_vworld_exhausts_retries_and_requeries_old_error_cache(fake_api, monkeyp
     attempts = []
 
     def request(url, timeout):
-        if len(attempts) == 5:
+        if parse_qs(urlsplit(url).query)["key"] == ["fixed-vworld"]:
             return original(url, timeout=timeout)
         attempts.append(url)
         return io.BytesIO(b'{"resultCode":"INCORRECT_KEY","resultMsg":"dummy-vworld"}')
@@ -276,9 +276,11 @@ def test_vworld_exhausts_retries_and_requeries_old_error_cache(fake_api, monkeyp
     monkeypatch.setattr(fetch.urllib.request, "urlopen", request)
     failed = fetch.land_characteristics(PNU)
     assert failed["status"] == "error"
-    assert failed["reason"] == "브이월드 인증 실패(INCORRECT_KEY, 5회 재시도)"
-    assert len(attempts) == 5
+    assert failed["reason"] == "브이월드 인증 실패(INCORRECT_KEY)"
+    assert len(attempts) == 1
+    assert json.loads(path.read_text()) == {"land:v2": {"status": "error", "reason": "오래된 오류"}}
     assert capsys.readouterr() == ("", "")
+    monkeypatch.setenv("VWORLD_API_KEY", "fixed-vworld")
     recovered = fetch.land_characteristics(PNU)
     assert recovered["status"] == "ok"
     assert len(fake_api) == 1
@@ -295,31 +297,30 @@ def test_vworld_accepts_legacy_and_single_dictionary_wrappers(fake_api, monkeypa
     assert fetch.land_characteristics(PNU)["year"] == 2025
 
 
-@pytest.mark.parametrize("error_body", [
-    {"status": "ERROR"},
-    {"error": {"text": "가상 오류"}},
-    {"status": "ERROR", "error": {"code": "INCORRECT_KEY"}},
+@pytest.mark.parametrize(("error_body", "reason"), [
+    ({"status": "ERROR"}, "브이월드 응답 오류"),
+    ({"error": {"text": "가상 오류"}}, "브이월드 응답 오류"),
+    ({"status": "ERROR", "error": {"code": "INCORRECT_KEY"}}, "브이월드 인증 실패(INCORRECT_KEY)"),
+    ({"errorCode": "UNREGISTERED_SERVICE"}, "브이월드 응답 오류(UNREGISTERED_SERVICE)"),
 ])
-def test_vworld_response_error_envelope_is_not_cached(fake_api, monkeypatch, error_body):
+@pytest.mark.parametrize("lookup", [lambda: fetch.land_use(PNU), lambda: fetch.resolve_address(ADDRESS)])
+def test_vworld_response_error_envelope_is_not_cached(fake_api, monkeypatch, error_body, reason, lookup):
     original = fetch.urllib.request.urlopen
     calls = []
-    auth_error = error_body.get("error", {}).get("code") == "INCORRECT_KEY"
-    failing_calls = 5 if auth_error else 1
 
     def request(url, timeout):
         calls.append(url)
-        if len(calls) <= failing_calls:
+        if len(calls) == 1:
             return io.BytesIO(json.dumps({"response": error_body}).encode())
         return original(url, timeout=timeout)
 
     monkeypatch.setattr(fetch.urllib.request, "urlopen", request)
-    result = fetch.land_use(PNU)
+    result = lookup()
     assert result["status"] == "error"
-    if auth_error:
-        assert result["reason"] == "브이월드 인증 실패(INCORRECT_KEY, 5회 재시도)"
-    assert len(calls) == failing_calls
-    assert not (fetch.CACHE_DIR / f"{PNU}.json").exists()
-    assert fetch.land_use(PNU)["status"] == "ok"
+    assert result["reason"] == reason
+    assert len(calls) == 1
+    assert not list(fetch.CACHE_DIR.glob("*.json"))
+    assert lookup()["status"] == "ok"
 
 
 def test_land_use_bypasses_legacy_empty_cache(fake_api):
@@ -644,7 +645,7 @@ def test_land_v2_authentication_failure_reuses_legacy_success(fake_api, monkeypa
 
     monkeypatch.setattr(fetch.urllib.request, "urlopen", request)
     result = fetch.land_characteristics(PNU, refresh=True)
-    assert len(calls) == 5
+    assert len(calls) == 1
     if legacy_exists:
         assert result == {**legacy, **dict.fromkeys(fetch.LAND_EXTRA_FIELDS)}
         assert json.loads(path.read_text()) == {"land": legacy}
@@ -695,3 +696,19 @@ def test_building_v2_failure_reuses_legacy_success(fake_api, monkeypatch, failur
 ])
 def test_property_trade_code_normalizes_province(address, code):
     assert fetch.property_trade_code(None, None, address) == code
+
+
+def test_ledger_snapshot_preserves_form_sources_and_area_mismatch(fake_api):
+    from feasibility.calc import calculate
+    from feasibility.ledgers import render_ledgers
+    from feasibility.render_form import render_form
+
+    data = autofill(ADDRESS, _report_assumptions(building={"total_area_m2": 999}))
+    assert data["references"]["building_title"]["total_area_m2"] == 475
+    assert data["references"]["building_floors"]
+    prop = load_property(data)
+    mismatch, = [row for row in check(prop) if row["code"] == "C11"]
+    assert (mismatch["declared"], mismatch["computed"]) == (999, 475)
+    sheet = render_form(data, calculate(prop), screen=True)
+    assert re.search(r'<span class="got"[^>]*>185(?:\.00)? ㎡</span>', sheet)
+    assert "475" in render_ledgers(data)
