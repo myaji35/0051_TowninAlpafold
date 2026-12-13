@@ -6,6 +6,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from types import SimpleNamespace
 
+from .heights import HEIGHT_LABELS, height_text
 from .calc import M2_PER_PYEONG
 from .registry import _holder, _redact
 from .render import (
@@ -259,8 +260,13 @@ def _region(site):
     return _value(zoning, _source(site, "zoning"))
 
 
-def _building_limits(site):
+def _building_limits(site, *, screen=False):
     def value(key, unit):
+        if key in HEIGHT_LABELS:
+            text = height_text(site.get(key), site.get("source"), key)
+            if text.startswith("미확인"):
+                return " " + text
+            return _value(text, _source(site, key))
         return _value(_num(site.get(key), unit, 0), _source(site, key))
 
     return (f'건{value("coverage_limit_pct", "%")}, 용(기준{value("far_base_pct", "%")},허용{value("far_limit_pct", "%")}),'

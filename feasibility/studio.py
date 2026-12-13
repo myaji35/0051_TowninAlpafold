@@ -2,6 +2,7 @@
 
 from math import isfinite
 
+from .heights import height_display
 from .calc import calculate, trade_comparison, whole_building_trades
 from .fetch import cached_trade_prices, property_trade_code
 from .checks import check
@@ -123,6 +124,7 @@ def analyze(data: dict) -> dict:
                 "far_base_pct": site.far_base_pct,
                 "far_limit_pct": site.far_limit_pct,
                 "height_limit_m": site.height_limit_m,
+                "height_display": height_display(data["site"]),
                 "coverage_pct": areas["coverage_pct"],
                 "far_pct": areas["far_pct"],
                 "coverage_estimated": areas["coverage_estimated"],
@@ -1367,7 +1369,8 @@ function initializeStudioView() {
 let recordsRequest = "";
 async function renderRecords() {
   const body = JSON.stringify({
-    site: {pnu: property.site.pnu},
+    site: {address: property.site.address, pnu: property.site.pnu, source: property.site.source,
+           height_base_m: property.site.height_base_m, height_limit_m: property.site.height_limit_m},
     building: property.building,
     references: property.references,
     registry: property.registry
@@ -1580,7 +1583,8 @@ function renderPermitting(data) {
     ["법정 용적률", limit(permit?.far_base_pct)],
     ["허용 용적률 한도", limit(permit?.far_limit_pct)],
     ["이 물건 용적률 (계산)", percent(permit?.far_pct)],
-    ["높이 한도", permit?.height_limit_m == null ? "미확인" : num(permit.height_limit_m) + "m"]
+    ["기준 높이", permit?.height_display?.height_base_m || ""],
+    ["최고 높이", permit?.height_display?.height_limit_m || ""]
   ]);
 }
 

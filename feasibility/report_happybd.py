@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
 
+from .heights import HEIGHT_LABELS, height_display, height_entry
 from .calc import calculate
 from .fetch import cached_trade_prices, property_trade_code
 from .ledgers import render_ledgers
@@ -47,6 +48,12 @@ def public_property(data):
         return value
 
     result = clean(data)
+    # Keep the verification result, never the original free-text parcel note.
+    site = data.get("site") or {}
+    for key in HEIGHT_LABELS:
+        number, _ = height_entry(site.get(key), site.get("source"), key)
+        if number != "미확인":
+            result["site"]["source"][key]["note"] = "필지별 근거 확인"
     registry = registry_evidence(data.get("registry"), include_masks=False)
     if registry:
         result["registry"] = registry
@@ -174,7 +181,7 @@ def _permitting(permit, lodging):
         ("법정 용적률", _pct(permit["far_base_pct"])),
         ("허용 용적률 한도", _pct(permit["far_limit_pct"])),
         ("이 물건 용적률", _pct(permit["far_pct"])),
-        ("높이 한도", _number(permit["height_limit_m"], "m")),
+        *((label, permit["height_display"][key]) for key, label in HEIGHT_LABELS.items()),
     ])
     body += f'<h3>{_text(lodging["title"])}</h3>' + _facts([
         ("현재 용도", "신축 계획" if lodging["new_build"] else
@@ -290,7 +297,8 @@ def render_report(data, result=None, *, number, evaluated_at=None, comparison=()
         _section("안 비교", _comparison(comparison)),
         _section("주변 실거래 시세", _trades(result["trade_comparison"])),
         _section("상권분석", _district(result["district"])),
-        _section("용도변경·인허가 판정", _permitting(result["permitting"], result["lodging_review"])),
+        _section("용도변경·인허가 판정", _permitting(
+            {**result["permitting"], "height_display": height_display(data["site"])}, result["lodging_review"])),
         _section("공적 장부 근거", render_ledgers(data, report=True)),
         _section("검산 경고와 확인 필요 사항", f'<div class="checks">{warnings}</div>'),
         _section("자료 출처·조회 시각과 면책", sources), "</body></html>",

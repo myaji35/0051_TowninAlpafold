@@ -4,6 +4,7 @@ import re
 from collections import Counter
 from html import escape
 
+from .heights import HEIGHT_LABELS, height_entry, designation_group
 from .registry import OWNERSHIP, _live_rows, registry_evidence, restriction_label
 
 EMPTY = "주소로 공공데이터를 불러오면 장부 자료가 채워집니다"
@@ -135,11 +136,16 @@ def render_ledgers(data, *, report=False):
             name = row.get("name")
             if not isinstance(name, str) or not name:
                 continue
-            group = "지구단위계획" if "지구단위계획" in name else "용도지역" if name.endswith("지역") else "용도지구·기타"
+            group = designation_group(name)
             designations.append((group, name, row.get("conflict")))
         land_body += "<h4>토지이용계획</h4>" + (
             _table(("구분", "지정 내역", "저촉 여부"), designations) if designations else "<p>조회된 지정 내역 없음</p>"
         )
+    if report or refs or any(site.get(k) for k in ("address", "pnu", "zoning", *HEIGHT_LABELS)):
+        land_body += _table(("항목", "확인값", "출처"), [
+            (label, *height_entry(site.get(key), site.get("source"), key))
+            for key, label in HEIGHT_LABELS.items()
+        ])
     pnu = site.get("pnu")
     if isinstance(pnu, str) and re.fullmatch(r"[0-9]{19}", pnu):
         land_body += ('<p><a target="_blank" rel="noopener" href="https://www.eum.go.kr/web/ar/lu/luLandDet.jsp'

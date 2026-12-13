@@ -162,6 +162,7 @@ def test_analyze_permitting_checks(server):
         "far_base_pct": 50,
         "far_limit_pct": 65,
         "height_limit_m": 40,
+        "height_display": {"height_base_m": "미확인(고시문 미확보)", "height_limit_m": "미확인(고시문 미확보)"},
         "coverage_pct": 64,
         "far_pct": pytest.approx(66.116),
         "coverage_estimated": False,
