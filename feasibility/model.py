@@ -142,6 +142,7 @@ class Operation:
     revenue: Revenue
     expense_rate: float | None = None
     monthly_expense: float | None = None
+    expense_scope: Literal["all", "hotel"] = "all"
 
 
 @dataclass

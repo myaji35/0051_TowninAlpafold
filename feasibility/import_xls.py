@@ -350,6 +350,8 @@ def import_sheet(sheet):
         "exit": {"method": "price", "price": number(exit_row, 8, "매각금액") * WON_PER_EOK},
         "declared": declared,
     }
+    if medical and any(floor.get("revenue", {}).get("kind") == "lease" for floor in floors):
+        data["operation"]["expense_scope"] = "hotel"
     load_property(data)
     return f"mz_{key}_{SCENARIO_SLUGS.get(scenario, _slug(scenario))}.json", data
 

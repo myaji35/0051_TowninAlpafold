@@ -57,9 +57,8 @@ def test_mz_presets_are_public_and_analyzable():
         assert "error" not in result
         assert result["costs"]["total"] == pytest.approx(prop.declared.metrics["사업비 계"], abs=1)
         assert any(warning["code"] == "C3" for warning in result["warnings"])
-        net_gap = -9_000_000 if prop.meta.project_key == "sillim-white-tower" else 0
-        assert result["annual"]["net"] / 12 - prop.declared.metrics["월수익"] == pytest.approx(net_gap, abs=1)
-        assert sum(warning["code"] == "MZ" for warning in result["warnings"]) == (2 if net_gap else 0)
+        assert result["annual"]["net"] / 12 - prop.declared.metrics["월수익"] == pytest.approx(0, abs=1)
+        assert sum(warning["code"] == "MZ" for warning in result["warnings"]) == 0
     assert groups == {"pagoda": 4, "yeoksam-goodpeople": 1, "sillim-white-tower": 1}
 
 
@@ -255,3 +254,29 @@ def test_location_requires_lot_boundary(scenario_rows, address, matches):
     scenario_rows[2][2] = address
     _, data = import_rows(scenario_rows)
     assert ("latitude" in data["site"]) == matches
+
+
+def test_white_tower_charges_hotel_expense_once():
+    from feasibility import calculate
+
+    data = json.loads((PRESETS / "mz_sillim-white-tower_yeoksam.json").read_text())
+    result = calculate(load_property(data))
+    hotel = 107 * 150_000 * 30 * .75
+    medical = 25_000_000
+    assert result["monthly"]["revenue"] == pytest.approx(hotel + medical)
+    assert result["monthly"]["expense"] == pytest.approx(hotel * .36)
+    assert result["lease"]["noi"] == pytest.approx(medical * 12)
+    assert result["annual"]["net"] == pytest.approx(2_048_440_000, abs=1)
+
+    # Legacy mixed-use inputs still apply the rate to all revenue.
+    data["operation"].pop("expense_scope")
+    legacy = calculate(load_property(data))
+    assert result["monthly"]["net"] - legacy["monthly"]["net"] == pytest.approx(9_000_000)
+
+
+def test_import_separates_medical_income_from_hotel_expenses(scenario_rows):
+    scenario_rows[7][4] = "메디컬"
+    scenario_rows.insert(17, {0: "1. 메디컬 임대수익 예상", 3: 500})
+    _, data = import_rows(scenario_rows)
+    assert data["building"]["floors"][0]["revenue"]["monthly_management_income"] == 5_000_000
+    assert data["operation"].get("expense_scope") == "hotel"

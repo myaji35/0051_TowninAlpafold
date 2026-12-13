@@ -315,6 +315,7 @@
       "adr": 150000.0,
       "occupancy": 0.75
     },
+    "expense_scope": "hotel",
     "expense_rate": 0.36
   },
   "exit": {

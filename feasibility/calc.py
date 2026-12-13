@@ -175,7 +175,9 @@ def calculate(prop):
     monthly_revenue = sum(row.get("monthly_revenue", 0) for row in rows)
     monthly_expense = prop.operation.monthly_expense
     if monthly_expense is None:
-        monthly_expense = monthly_revenue * (prop.operation.expense_rate or 0)
+        expense_base = sum(row.get("monthly_revenue", 0) for row in rows
+                           if prop.operation.expense_scope == "all" or row["kind"] == "hotel")
+        monthly_expense = expense_base * (prop.operation.expense_rate or 0)
     interest = sum(loan["monthly_interest"] for loan in loans)
     monthly = {"full_revenue": monthly_full, "revenue": monthly_revenue, "expense": monthly_expense,
                "interest": interest, "before_interest": monthly_revenue - monthly_expense,
@@ -205,6 +207,8 @@ def calculate(prop):
         gross = sum(row["monthly_revenue"] for row in leases)
         allocated_expense = monthly_expense if len(leases) == len(rows) else (
             monthly_expense * (_divide(gross, monthly_revenue) or 0))
+        if prop.operation.monthly_expense is None and prop.operation.expense_scope == "hotel":
+            allocated_expense = 0
         lease = {"noi": (gross - allocated_expense) * 12,
                  "nominal_rent": _divide(sum(row["area_pyeong"] * row["monthly_rent_per_pyeong"]
                                              for row in leases), area),
