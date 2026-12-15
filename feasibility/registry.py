@@ -2,7 +2,9 @@
 
 import re
 import subprocess
+from datetime import datetime, timedelta, timezone
 
+HEADING = re.compile(r"^[ \t]*\[\s*(?P<kind>건물|집합건물|토지)\s*\][ \t]*(?P<address>.+)$", re.MULTILINE)
 SECTION = re.compile(r"^\s*【\s*(갑\s*구|을\s*구|표\s*제\s*부|주요\s*등기사항\s*요약)\s*】")
 ROW = re.compile(r"^\s*(\d+(?:-\d+)?)\s{2,}(\S.*)$")
 COLUMN = re.compile(r"\S+(?: \S+)*")
@@ -62,8 +64,16 @@ def _holder(text):
     personal = re.match(r"[가-힣A-Za-z]+", candidate)
     if personal:
         name = personal[0]
+        if len(name) == 1:
+            return "○○○"
         return name[0] + "○" * (len(name) - 1)
     return None
+
+
+def _masked_holder(name):
+    if isinstance(name, str) and re.fullmatch(r"[가-힣A-Za-z]○{1,30}|○○○", name):
+        return name
+    return "○○○"
 
 
 def _purpose(text):
@@ -104,8 +114,16 @@ def _registration_columns(lines, header):
 
 
 def _parse_row(rank, lines, section, header):
-    purpose_column = list(COLUMN.finditer(lines[0]))[1][0]
-    purpose, target_rank = _purpose(re.sub(r"\s+", "", purpose_column))
+    first_purpose = list(COLUMN.finditer(lines[0]))[1]
+    purpose_parts = [first_purpose[0]]
+    for line in lines[1:]:
+        continuation = COLUMN.search(line)
+        if continuation is None:
+            continue
+        if continuation.start() != first_purpose.start():
+            break
+        purpose_parts.append(continuation[0])
+    purpose, target_rank = _purpose(re.sub(r"\s+", "", "".join(purpose_parts)))
     receipt_parts, cause_parts = _registration_columns(lines, header)
     receipt = next((date for part in receipt_parts if (date := DATE.match(part))), None)
     cause_date = next((date for part in cause_parts if (date := DATE.match(part))), None)
@@ -123,6 +141,8 @@ def _parse_row(rank, lines, section, header):
             amounts[re.sub(r"\s+", "", label)] = int(value.replace(",", ""))
     compact = re.sub(r"\s+", "", " ".join(cause_parts))
     cause = next((item for item in CAUSES if item in compact), None)
+    if section == "gap" and purpose in OWNERSHIP:
+        holders = [_masked_holder(name) for name in holders]
     result = {"rank": rank, "purpose": purpose, "receipt_date": None, "cause": cause, "holders": holders}
     if receipt and cause_date:
         year, month, day = map(int, receipt.groups())
@@ -209,24 +229,33 @@ def restriction_label(record):
 def parse_registry_text(text):
     """Return only structured, redacted values. Raw text is never returned."""
     result = {"gap": [], "eul": []}
-    section = rank = header = None
+    section = rank = header = row_header = None
     lines = []
     title_lines = []
     sections_read = []
+    pdf_heading = None
+    previous_line = ""
     for line in text.splitlines():
         heading = SECTION.match(line)
         if heading:
             new_section = {"갑": "gap", "을": "eul", "표": "title"}.get(heading[1][0])
+            # 일부 PDF에서는 첫 표제부 기호 바로 앞에 동 제목이 나온다.
+            if new_section == "title" and not sections_read and re.fullmatch(
+                    r"\(?\d+동의건물의표시\)?", re.sub(r"\s+", "", previous_line)):
+                title_lines.append(previous_line)
             if new_section and new_section not in sections_read:
                 sections_read.append(new_section)
             if new_section != section:
                 if rank:
-                    result[section].append(_parse_row(rank, lines, section, header))
+                    result[section].append(_parse_row(rank, lines, section, row_header))
                 section, rank, header, lines = new_section, None, None, []
             if section == "title":
                 title_lines.append(line)
             continue
         if section is None:
+            if not sections_read:
+                pdf_heading = pdf_heading or HEADING.match(line)
+                previous_line = line
             continue
         if section == "title":
             title_lines.append(line)
@@ -238,14 +267,22 @@ def parse_registry_text(text):
         row = ROW.match(line)
         if row:
             if rank:
-                result[section].append(_parse_row(rank, lines, section, header))
-            rank, lines = row[1], [line]
+                result[section].append(_parse_row(rank, lines, section, row_header))
+            rank, lines, row_header = row[1], [line], header
         elif rank:
             lines.append(line)
     if rank:
-        result[section].append(_parse_row(rank, lines, section, header))
-    title_text = re.sub(r"\s+", "", " ".join(title_lines))
-    kind = "land" if "토지의표시" in title_text else "building" if "건물의표시" in title_text else None
+        result[section].append(_parse_row(rank, lines, section, row_header))
+    # 집합건물 표제부에는 대지권의 목적인 토지의 표시도 함께 나온다.
+    title_text = re.sub(r"\s+", "", "".join(title_lines))
+    if pdf_heading:
+        kind = "land" if pdf_heading["kind"] == "토지" else "building"
+    elif "건물의표시" in title_text:
+        kind = "building"
+    elif "토지의표시" in title_text:
+        kind = "land"
+    else:
+        kind = None
     result.update(kind=kind, title=_parse_title(title_lines, kind), sections_read=sections_read,
                   summary=_summarize(_live_rows(result["gap"]), _live_rows(result["eul"])))
     return result
@@ -268,21 +305,62 @@ def parse_registry(path):
     return {**parsed, "status": "ok", "reason": None, "source": source}
 
 
-def parse_registry_pdf(body):
+SERVER_SOURCE = "서버 보관 등기부"
+KST = timezone(timedelta(hours=9))
+VIEW_TIME = re.compile(
+    r"열\s*람\s*일\s*시[ \t]*[:：]?[ \t]*" + DATE.pattern
+    + r"\.?[ \t]+(?:(오전|오후)[ \t]+)?(\d{1,2})[:시][ \t]*(\d{1,2})"
+      r"(?:[:분][ \t]*(\d{1,2})초?)?"
+)
+
+
+def _viewed_at(text):
+    for match in VIEW_TIME.finditer(text):
+        year, month, day, period, hour, minute, second = match.groups()
+        hour = int(hour)
+        if period and 1 <= hour <= 12:
+            hour = hour % 12 + (12 if period == "오후" else 0)
+        try:
+            return datetime(int(year), int(month), int(day), hour, int(minute),
+                            int(second or 0)).isoformat(sep=" ")
+        except ValueError:
+            continue
+    return None
+
+
+def server_registry_label(evidence):
+    if not evidence or "viewed_at" not in evidence:
+        return None
+    return f'등기부 확보(서버 보관, 열람일 {evidence["viewed_at"] or "미확인"})'
+
+
+def stale_registry(evidence):
+    value = evidence.get("viewed_at")
+    return bool(value and datetime.now(KST).replace(tzinfo=None) - datetime.fromisoformat(value)
+                > timedelta(days=30))
+
+
+def extract_pdf_text(body, *, first_page=False):
+    pages = ["-f", "1", "-l", "1"] if first_page else []
+    result = subprocess.run(
+        ["pdftotext", *pages, "-layout", "-enc", "UTF-8", "-", "-"],
+        input=body, capture_output=True, check=True, timeout=30,
+    )
+    return result.stdout.decode("utf-8")
+
+
+def parse_registry_pdf(body, *, server_stored=False):
     """Read a text PDF from stdin so the uploaded bytes never become a file."""
     try:
-        result = subprocess.run(
-            ["pdftotext", "-layout", "-enc", "UTF-8", "-", "-"],
-            input=body, capture_output=True, check=True, timeout=30,
-        )
-        text = result.stdout.decode("utf-8")
+        text = extract_pdf_text(body)
     except (OSError, subprocess.SubprocessError, UnicodeError):
         return {"status": "error", "reason": "등기부 텍스트 추출 실패"}
     if not text.strip():
         return {"status": "error", "reason": "글자 추출이 안 되는 스캔본입니다"}
-    return registry_evidence({**parse_registry_text(text), "status": "ok"}) or {
-        "status": "error", "reason": "등기부 항목 미확보",
-    }
+    parsed = {**parse_registry_text(text), "status": "ok"}
+    if server_stored:
+        parsed.update(source=SERVER_SOURCE, viewed_at=_viewed_at(text))
+    return registry_evidence(parsed) or {"status": "error", "reason": "등기부 항목 미확보"}
 
 
 def registry_evidence(data, *, include_masks=True):
@@ -325,8 +403,8 @@ def registry_evidence(data, *, include_masks=True):
                 "cause": row.get("cause") if row.get("cause") in CAUSES else None,
                 "max_claim": amount(row.get("max_claim")),
                 "trade_price": amount(row.get("trade_price")),
-                "holders": [matching(name, r"[가-힣A-Za-z]○{1,30}") or "○○○"
-                            for name in holders] if include_masks and isinstance(holders, list) else [],
+                "holders": [_masked_holder(name) for name in holders]
+                           if include_masks and isinstance(holders, list) else [],
             }
             if safe["purpose"] not in purposes:
                 safe["purpose"] = "기타 등기"
@@ -337,9 +415,40 @@ def registry_evidence(data, *, include_masks=True):
     if not (title or prepared["gap"] or prepared["eul"]):
         return None
     sections = data.get("sections_read")
+    source = "인터넷등기소 등기부등본 PDF"
+    metadata = {}
+    if data.get("source") == SERVER_SOURCE or (
+        "viewed_at" in data and isinstance(data.get("source"), str)
+        and data["source"].startswith(SERVER_SOURCE + " · 열람일 ")
+    ):
+        viewed_at = matching(data.get("viewed_at"), r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}")
+        if viewed_at:
+            try:
+                datetime.fromisoformat(viewed_at)
+            except ValueError:
+                viewed_at = None
+        metadata["viewed_at"] = viewed_at
+        source = f'{SERVER_SOURCE} · 열람일 {viewed_at or "미확인"}'
     return {
-        **prepared, "status": "ok", "source": "인터넷등기소 등기부등본 PDF",
+        **prepared, **metadata, "status": "ok", "source": source,
         "sections_read": [key for key in ("title", "gap", "eul") if isinstance(sections, list) and key in sections],
         "kind": data.get("kind") if data.get("kind") in ("land", "building") else None,
         "title": title, "summary": _summarize(*(_live_rows(prepared[key]) for key in ("gap", "eul"))),
     }
+
+
+def land_evidence(data, *, include_masks=True):
+    document = registry_evidence(data, include_masks=include_masks)
+    return document if document and document["kind"] == "land" else None
+
+
+def owner_display(names, has_document):
+    masked = []
+    for name in names or []:
+        # 생년월일이 병기된 자료표 값도 원문을 출력하지 않는다.
+        if isinstance(name, str) and re.fullmatch(r"[가-힣A-Za-z]+\s+\((?:\d{6}|\d{8})\)", name):
+            name = _holder(_redact(name))
+        masked.append(_masked_holder(name))
+    return " / ".join(masked) or (
+        "미확인(갑구 소유자 정보 없음)" if has_document else "미확인(등기부 자료 없음)"
+    )

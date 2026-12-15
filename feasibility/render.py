@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from .calc import M2_PER_PYEONG, _revenue_rows, calculate, trade_comparison
 from .checks import _normalized_lot, address_lot, check, source_mismatch_message
-from .registry import restriction_label
+from .registry import owner_display, restriction_label
 
 ASSETS = {"hotel": "숙박", "office": "오피스", "retail": "상가", "residential": "주거", "other": "기타"}
 SCHEMES = {"develop": "신축개발", "remodel": "리모델링", "hold": "매입보유"}
@@ -179,7 +179,7 @@ def _registry_report(registry, purchase):
         title_items = (title.get("address") or title.get("lot"), title.get("land_category"),
                        _num(area, "㎡", 1) if area is not None else None)
         rows.append(("등기부 표제부", " · ".join(filter(None, title_items)), source))
-    owner = " / ".join(summary["current_owner"])
+    owner = owner_display(summary["current_owner"], True)
     ownership = " · ".join(filter(None, (owner, summary["acquired_date"], summary["acquired_cause"])))
     rows.append(("현 소유자 · 취득일 · 취득원인", ownership or "미확보(소유권 정보 없음)", source))
 

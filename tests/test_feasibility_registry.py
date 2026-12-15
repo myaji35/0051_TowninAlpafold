@@ -15,13 +15,41 @@ HOTEL = PRESET.with_name("yeoksam_hotel_mg_2026-11-24.json")
 SAMPLE = FIXTURES / "registry_sample_678-8.txt"
 
 
+@pytest.mark.parametrize("rights", [
+    "【 갑 구 】 ( 소유권에 관한 사항 )\n2    소유권대지권    건물의 표시",
+    "【 갑 구 】\n【 을 구 】\n1    지상권설정    공동담보 건물의 표시 서울특별시 강남구 역삼동 678-8",
+    "【 을 구 】\n【 공동담보목록 】\n[건물] 서울특별시 강남구 역삼동 678-8",
+], ids=["L1", "L4", "joint-collateral"])
+def test_registry_land_kind_ignores_building_references(rights):
+    text = "【 표 제 부 】 ( 토지의 표시 )\n" + rights
+    assert registry.parse_registry_text(text)["kind"] == "land"
+
+
+@pytest.mark.parametrize("title", [
+    "( 1동의 건물의 표시 )\n( 대지권의 목적인 토지의 표시 )",
+    "( 건물\n의 표시 )",
+], ids=["B1", "line-break"])
+def test_registry_building_kind_from_title(title):
+    assert registry.parse_registry_text(f"【 표 제 부 】 {title}\n【 갑 구 】")["kind"] == "building"
+
+
+@pytest.mark.parametrize(("heading", "title", "kind"), [
+    ("토지", "건물의 표시", "land"),
+    ("건물", "토지의 표시", "building"),
+    ("집합건물", "대지권의 목적인 토지의 표시", "building"),
+])
+def test_registry_kind_prefers_pdf_heading(heading, title, kind):
+    text = f"등기사항전부증명서\n  [{heading}] 서울특별시 강남구 역삼동 678-8\n【 표 제 부 】 ( {title} )"
+    assert registry.parse_registry_text(text)["kind"] == kind
+
+
 def test_registry_parses_and_masks():
     text = (FIXTURES / "registry.txt").read_text()
     data = registry.parse_registry_text(text)
     assert data["gap"][0] == {"rank": "1", "purpose": "소유권이전", "receipt_date": "2025-01-04",
                               "cause_date": "2025-01-02",
                               "cause": "매매", "holders": ["가○○"]}
-    assert data["gap"][1]["holders"] == ["주식회사 가상법인"]
+    assert data["gap"][1]["holders"] == ["○○○"]
     assert data["eul"][0]["holders"] == ["허○○"]
     assert data["eul"][0]["max_claim"] == 120_000_000
     assert data["eul"][1]["claim_amount"] == 30_000_000
@@ -44,12 +72,15 @@ def test_cli_registry_shows_only_redacted_summary(monkeypatch, tmp_path):
     assert runner.call_args.args[0][:2] == ["pdftotext", "-layout"]
     assert runner.call_args.args[0][-2:] == [str(pdf), "-"]
     html = (tmp_path / "feasibility.html").read_text()
-    assert "주식회사 가상법인" in html and "채권최고액 합계 1.2억 원" in html
+    assert "○○○" in html and "주식회사 가상법인" not in html
+    assert "채권최고액 합계 1.2억 원" in html
     assert 'title="등기부(첨부 PDF)"' in html
     assert 'src="data:image/gif;base64,' in html
     assert "가상별" not in html and "991399" not in html and str(pdf) not in html
     data = json.loads((tmp_path / "feasibility.json").read_text())
     assert data["registry"]["status"] == "ok"
+    assert data["registry"]["summary"]["current_owner"] == ["○○○"]
+    assert "주식회사 가상법인" not in json.dumps(data, ensure_ascii=False)
     assert data["registry"]["gap"][0]["holders"] == ["가○○"]
 
 

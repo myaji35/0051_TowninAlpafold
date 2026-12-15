@@ -23,6 +23,8 @@ from .fetch import CACHE_DIR
 from .ledgers import render_ledgers
 from .map_data import MapData, parse_bbox, property_location
 from .model import load_property
+from .registry import registry_evidence
+from .registry_store import RegistryStore
 from .render_form import render_form
 from .studio import STUDIO_PAGE, _finite, analyze
 
@@ -315,7 +317,7 @@ def _studio_page(presets, base_path, *, operator=False, preview=False):
             .replace("<!--MAP_PRESETS-->", markers).replace("<!--LEDGERS-->", render_ledgers({})))
 
 
-def _autofill_property(data):
+def _autofill_property(data, registry_store=None):
     address = data.get("address")
     asset = data.get("asset_type")
     scheme = data.get("scheme")
@@ -332,6 +334,16 @@ def _autofill_property(data):
         statuses = result.get("references", {}).get("lookup_status", {})
         if statuses and all(source.get("status") == "error" for source in statuses.values()):
             return {"error": "공공데이터를 찾지 못했습니다. 주소를 확인하거나 직접 입력해 주세요."}
+        site = result.get("site", {})
+        attached = registry_evidence(data.get("registry"))
+        evidence = attached if attached and "viewed_at" not in attached else None
+        if evidence is None and registry_store is not None:
+            documents = registry_store.lookup_documents(site.get("parcel_address"))
+            evidence = max(documents.values(), key=lambda doc: doc["viewed_at"] or "", default=None)
+            if "land" in documents and documents["land"] is not evidence:
+                result["land_registry"] = documents["land"]
+        if evidence is not None:
+            result["registry"] = evidence
         return result
     except Exception:
         return {"error": "공공데이터를 불러오지 못했습니다. 잠시 후 다시 시도하거나 직접 입력해 주세요."}
@@ -351,6 +363,7 @@ class ReviewServer(ThreadingHTTPServer):
         self.base_path = f"/{base_path}" if base_path else ""
         self.public_origin = public_origin.rstrip("/") if public_origin else None
         data_root = Path(data_root).resolve()
+        self.registry_store = RegistryStore(data_root, max_bytes=MAX_PDF_BYTES)
         self.map_data = MapData(district_data, CACHE_DIR)
         self.admin_token = os.environ.get("HAPPYBD_ADMIN_TOKEN") or None
         self.case_root = ((data_root.parent if data_root == DATA_ROOT.resolve() else data_root)
@@ -537,7 +550,7 @@ class ReviewHandler(HappyBDAdmin, BaseHTTPRequestHandler):
             except (ValueError, OverflowError, ZeroDivisionError, RecursionError, TypeError, KeyError, AttributeError):
                 return self._json(400, {"error": "자료표를 만들 수 없습니다. 물건 입력값을 확인해 주세요."})
             return self._bytes(200, FILE_TYPES["html"], page)
-        return self._json(200, analyze(data) if path == "/api/analyze" else _autofill_property(data))
+        return self._json(200, analyze(data) if path == "/api/analyze" else _autofill_property(data, getattr(self.server, "registry_store", None)))
 
     def _registry_post(self):
         lengths = self.headers.get_all("Content-Length", [])

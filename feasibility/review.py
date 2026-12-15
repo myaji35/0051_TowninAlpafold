@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta, timezone
 
 from .calc import M2_PER_PYEONG, trade_comparison, whole_building_trades
+from .registry import owner_display
 from .render import ADDRESS_SOURCE, FINANCIAL_CALC, METADATA, _calculated, _field_source, _registry_source
 from .rules import cost, lodging, tax
 
@@ -77,7 +78,7 @@ def _registry(summary):
         restrictions = ", ".join(f'{item["purpose"]} {item["rank"]}순위' for item in (fields.get("restrictions") or []))
         cells = [
             _cell("표제부", (summary.get("title") or None) if attached else None, source, REGISTRY_CONDITION),
-            _cell("현 소유자", " / ".join(fields.get("current_owner") or []), source, REGISTRY_CONDITION),
+            _cell("현 소유자", owner_display(fields.get("current_owner"), True) if attached else None, source, REGISTRY_CONDITION),
             _cell("취득일", fields.get("acquired_date"), source, REGISTRY_CONDITION),
             _cell("취득원인", fields.get("acquired_cause"), source, REGISTRY_CONDITION),
             _cell("직전 거래가액 (원)", fields.get("last_trade_price"), source, REGISTRY_CONDITION),
