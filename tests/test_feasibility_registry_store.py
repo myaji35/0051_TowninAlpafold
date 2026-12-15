@@ -155,3 +155,50 @@ def test_land_only_document_is_shown_and_public_report_omits_masks(store):
     assert "토지등기 PDF 확보" in html
     assert "합○○" in html
     assert "합○○" not in render_ledgers(data, report=True)
+
+
+@pytest.mark.parametrize(("title", "kind"), [
+    ("1동의 건물의 표시\n대지권의 목적인 토지의 표시", "building"),
+    ("대지권의목적인토지의표시\n【표제부】 건물의표시", "building"),
+    ("토지의 표시", "land"),
+    ("건물의 표시", "building"),
+])
+def test_registry_title_kind_and_land_status(title, kind):
+    text = f"【표제부】 {title}\n【갑구】\n1    소유권이전    소유자 가상인"
+    doc = registry.registry_evidence({**registry.parse_registry_text(text), "status": "ok"})
+    assert doc["kind"] == kind
+    html = render_ledgers({"registry": doc})
+    assert ("토지등기 PDF 확보" in html) == (kind == "land")
+    assert ("미확인(토지등기 PDF 미보유)" in html) == (kind != "land")
+
+
+@pytest.mark.parametrize(("name", "mask"), [
+    ("홍가상", "홍○○"), ("힣", "○○○"), ("주식회사 가상법인", "○○○"),
+])
+def test_owner_mask_across_outputs(name, mask):
+    from feasibility.render import _registry_report
+    from feasibility.render_form import render_form
+    from feasibility.review import _registry
+
+    text = f"【표제부】 건물의 표시\n【갑구】\n1    소유권이전    소유자 {name}\n【을구】"
+    doc = {**registry.parse_registry_text(text), "status": "ok"}
+    data = {"registry": registry.registry_evidence(doc)}
+    outputs = [
+        render_ledgers(data), render_form(data, screen=True), render_form(data, summary=doc),
+        _registry_report(doc, None), _registry(doc)[1]["cells"][1]["value"],
+    ]
+    for output in outputs:
+        assert mask in output
+        assert name not in output
+        assert "미확인(갑구 소유자 정보 없음)" not in output
+    assert mask not in render_ledgers(data, report=True)
+
+
+@pytest.mark.parametrize("name", ["홍가상", "힣", "주식회사 가상법인", "홍○○가상"])
+def test_owner_display_rejects_unmasked_values(name):
+    assert registry.owner_display([name], True) == "○○○"
+
+
+def test_building_heading_before_first_recognized_title():
+    text = "1동의 건물의 표시\n【표제부】 대지권의 목적인 토지의 표시"
+    assert registry.parse_registry_text(text)["kind"] == "building"

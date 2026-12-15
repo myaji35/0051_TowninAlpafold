@@ -63,8 +63,16 @@ def _holder(text):
     personal = re.match(r"[가-힣A-Za-z]+", candidate)
     if personal:
         name = personal[0]
+        if len(name) == 1:
+            return "○○○"
         return name[0] + "○" * (len(name) - 1)
     return None
+
+
+def _masked_holder(name):
+    if isinstance(name, str) and re.fullmatch(r"[가-힣A-Za-z]○{1,30}|○○○", name):
+        return name
+    return "○○○"
 
 
 def _purpose(text):
@@ -132,6 +140,8 @@ def _parse_row(rank, lines, section, header):
             amounts[re.sub(r"\s+", "", label)] = int(value.replace(",", ""))
     compact = re.sub(r"\s+", "", " ".join(cause_parts))
     cause = next((item for item in CAUSES if item in compact), None)
+    if section == "gap" and purpose in OWNERSHIP:
+        holders = [_masked_holder(name) for name in holders]
     result = {"rank": rank, "purpose": purpose, "receipt_date": None, "cause": cause, "holders": holders}
     if receipt and cause_date:
         year, month, day = map(int, receipt.groups())
@@ -253,8 +263,13 @@ def parse_registry_text(text):
             lines.append(line)
     if rank:
         result[section].append(_parse_row(rank, lines, section, row_header))
-    title_text = re.sub(r"\s+", "", " ".join(title_lines))
-    kind = "land" if "토지의표시" in title_text else "building" if "건물의표시" in title_text else None
+    # 집합건물 표제부에는 대지권의 목적인 토지의 표시도 함께 나온다.
+    if re.search(r"건\s*물\s*의\s*표\s*시", text):
+        kind = "building"
+    elif "토지의표시" in re.sub(r"\s+", "", " ".join(title_lines)):
+        kind = "land"
+    else:
+        kind = None
     result.update(kind=kind, title=_parse_title(title_lines, kind), sections_read=sections_read,
                   summary=_summarize(_live_rows(result["gap"]), _live_rows(result["eul"])))
     return result
@@ -375,8 +390,8 @@ def registry_evidence(data, *, include_masks=True):
                 "cause": row.get("cause") if row.get("cause") in CAUSES else None,
                 "max_claim": amount(row.get("max_claim")),
                 "trade_price": amount(row.get("trade_price")),
-                "holders": [matching(name, r"[가-힣A-Za-z]○{1,30}") or "○○○"
-                            for name in holders] if include_masks and isinstance(holders, list) else [],
+                "holders": [_masked_holder(name) for name in holders]
+                           if include_masks and isinstance(holders, list) else [],
             }
             if safe["purpose"] not in purposes:
                 safe["purpose"] = "기타 등기"
@@ -415,6 +430,12 @@ def land_evidence(data, *, include_masks=True):
 
 
 def owner_display(names, has_document):
-    return " / ".join(names) or (
+    masked = []
+    for name in names or []:
+        # 생년월일이 병기된 자료표 값도 원문을 출력하지 않는다.
+        if isinstance(name, str) and re.fullmatch(r"[가-힣A-Za-z]+\s+\((?:\d{6}|\d{8})\)", name):
+            name = _holder(_redact(name))
+        masked.append(_masked_holder(name))
+    return " / ".join(masked) or (
         "미확인(갑구 소유자 정보 없음)" if has_document else "미확인(등기부 자료 없음)"
     )

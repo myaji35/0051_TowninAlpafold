@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from .calc import M2_PER_PYEONG
-from .registry import land_evidence, owner_display, _holder, _redact, registry_evidence
+from .registry import land_evidence, owner_display, registry_evidence
 from .render import (
     ADDRESS_SOURCE, ASSETS, SCHEMES, _calculated, _cell, _common_source, _field_source, _is_got,
     _media_parts, _plain, _registry_source,
@@ -192,13 +192,7 @@ def _parcels(parcels, summary, *, land_doc=None, screen=False, anonymous=False):
     summary = summary or land_doc
     registry = (summary or {}).get("summary") or {}
     reg_source = _registry_source(summary or {})
-    safe_owners = []
-    for name in registry.get("current_owner") or []:
-        if isinstance(name, str):
-            masked = name if re.fullmatch(r"[가-힣A-Za-z]○+", name) else _holder(_redact(name))
-            if masked:
-                safe_owners.append(masked)
-    owner_names = owner_display(safe_owners, bool(summary))
+    owner_names = owner_display(registry.get("current_owner"), bool(summary))
     ownership = " · ".join(filter(None, (owner_names,
                                          registry.get("acquired_date"), registry.get("acquired_cause"))))
     claims = registry.get("live_mortgages") or []
@@ -217,7 +211,7 @@ def _parcels(parcels, summary, *, land_doc=None, screen=False, anonymous=False):
         area = parcel.get("area_m2")
         source = _source(parcel, "area_m2")
         matches = lot and parcel.get("lot") == lot
-        bought = " / ".join(land_info.get("current_owner") or []) if matches and not anonymous else None
+        bought = owner_display(land_info.get("current_owner"), True) if matches and not anonymous else None
         rows.append(_row(
             _label("토지", rows=len(parcels) + 1) if index == 0 else "",
             _data(parcel.get("lot"), _source(parcel, "lot")), _data(_num(area, " ㎡"), source),

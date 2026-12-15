@@ -21,7 +21,7 @@ def test_registry_parses_and_masks():
     assert data["gap"][0] == {"rank": "1", "purpose": "소유권이전", "receipt_date": "2025-01-04",
                               "cause_date": "2025-01-02",
                               "cause": "매매", "holders": ["가○○"]}
-    assert data["gap"][1]["holders"] == ["주식회사 가상법인"]
+    assert data["gap"][1]["holders"] == ["○○○"]
     assert data["eul"][0]["holders"] == ["허○○"]
     assert data["eul"][0]["max_claim"] == 120_000_000
     assert data["eul"][1]["claim_amount"] == 30_000_000
@@ -44,12 +44,15 @@ def test_cli_registry_shows_only_redacted_summary(monkeypatch, tmp_path):
     assert runner.call_args.args[0][:2] == ["pdftotext", "-layout"]
     assert runner.call_args.args[0][-2:] == [str(pdf), "-"]
     html = (tmp_path / "feasibility.html").read_text()
-    assert "주식회사 가상법인" in html and "채권최고액 합계 1.2억 원" in html
+    assert "○○○" in html and "주식회사 가상법인" not in html
+    assert "채권최고액 합계 1.2억 원" in html
     assert 'title="등기부(첨부 PDF)"' in html
     assert 'src="data:image/gif;base64,' in html
     assert "가상별" not in html and "991399" not in html and str(pdf) not in html
     data = json.loads((tmp_path / "feasibility.json").read_text())
     assert data["registry"]["status"] == "ok"
+    assert data["registry"]["summary"]["current_owner"] == ["○○○"]
+    assert "주식회사 가상법인" not in json.dumps(data, ensure_ascii=False)
     assert data["registry"]["gap"][0]["holders"] == ["가○○"]
 
 
