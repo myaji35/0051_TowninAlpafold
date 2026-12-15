@@ -7,9 +7,8 @@ import subprocess
 from contextlib import contextmanager
 from threading import Lock
 
-from .registry import extract_pdf_text, parse_registry_pdf
+from .registry import HEADING, extract_pdf_text, parse_registry_pdf
 
-HEADING = re.compile(r"^[ \t]*\[\s*(?:건물|토지)\s*\][ \t]*(.+)$", re.MULTILINE)
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 
@@ -83,7 +82,7 @@ class RegistryStore:
                     if stamp != cached_stamp:
                         page = extract_pdf_text(body, first_page=True).split("\f", 1)[0]
                         header = HEADING.search(page)
-                        location = _address_key(header[1]) if header else None
+                        location = _address_key(header["address"]) if header else None
                     index[name] = (stamp, location)
                     if location == key:
                         evidence = parse_registry_pdf(body, server_stored=True)

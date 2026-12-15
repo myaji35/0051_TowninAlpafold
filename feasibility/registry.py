@@ -4,6 +4,7 @@ import re
 import subprocess
 from datetime import datetime, timedelta, timezone
 
+HEADING = re.compile(r"^[ \t]*\[\s*(?P<kind>건물|집합건물|토지)\s*\][ \t]*(?P<address>.+)$", re.MULTILINE)
 SECTION = re.compile(r"^\s*【\s*(갑\s*구|을\s*구|표\s*제\s*부|주요\s*등기사항\s*요약)\s*】")
 ROW = re.compile(r"^\s*(\d+(?:-\d+)?)\s{2,}(\S.*)$")
 COLUMN = re.compile(r"\S+(?: \S+)*")
@@ -232,10 +233,16 @@ def parse_registry_text(text):
     lines = []
     title_lines = []
     sections_read = []
+    pdf_heading = None
+    previous_line = ""
     for line in text.splitlines():
         heading = SECTION.match(line)
         if heading:
             new_section = {"갑": "gap", "을": "eul", "표": "title"}.get(heading[1][0])
+            # 일부 PDF에서는 첫 표제부 기호 바로 앞에 동 제목이 나온다.
+            if new_section == "title" and not sections_read and re.fullmatch(
+                    r"\(?\d+동의건물의표시\)?", re.sub(r"\s+", "", previous_line)):
+                title_lines.append(previous_line)
             if new_section and new_section not in sections_read:
                 sections_read.append(new_section)
             if new_section != section:
@@ -246,6 +253,9 @@ def parse_registry_text(text):
                 title_lines.append(line)
             continue
         if section is None:
+            if not sections_read:
+                pdf_heading = pdf_heading or HEADING.match(line)
+                previous_line = line
             continue
         if section == "title":
             title_lines.append(line)
@@ -264,9 +274,12 @@ def parse_registry_text(text):
     if rank:
         result[section].append(_parse_row(rank, lines, section, row_header))
     # 집합건물 표제부에는 대지권의 목적인 토지의 표시도 함께 나온다.
-    if re.search(r"건\s*물\s*의\s*표\s*시", text):
+    title_text = re.sub(r"\s+", "", "".join(title_lines))
+    if pdf_heading:
+        kind = "land" if pdf_heading["kind"] == "토지" else "building"
+    elif "건물의표시" in title_text:
         kind = "building"
-    elif "토지의표시" in re.sub(r"\s+", "", " ".join(title_lines)):
+    elif "토지의표시" in title_text:
         kind = "land"
     else:
         kind = None

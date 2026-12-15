@@ -15,6 +15,34 @@ HOTEL = PRESET.with_name("yeoksam_hotel_mg_2026-11-24.json")
 SAMPLE = FIXTURES / "registry_sample_678-8.txt"
 
 
+@pytest.mark.parametrize("rights", [
+    "【 갑 구 】 ( 소유권에 관한 사항 )\n2    소유권대지권    건물의 표시",
+    "【 갑 구 】\n【 을 구 】\n1    지상권설정    공동담보 건물의 표시 서울특별시 강남구 역삼동 678-8",
+    "【 을 구 】\n【 공동담보목록 】\n[건물] 서울특별시 강남구 역삼동 678-8",
+], ids=["L1", "L4", "joint-collateral"])
+def test_registry_land_kind_ignores_building_references(rights):
+    text = "【 표 제 부 】 ( 토지의 표시 )\n" + rights
+    assert registry.parse_registry_text(text)["kind"] == "land"
+
+
+@pytest.mark.parametrize("title", [
+    "( 1동의 건물의 표시 )\n( 대지권의 목적인 토지의 표시 )",
+    "( 건물\n의 표시 )",
+], ids=["B1", "line-break"])
+def test_registry_building_kind_from_title(title):
+    assert registry.parse_registry_text(f"【 표 제 부 】 {title}\n【 갑 구 】")["kind"] == "building"
+
+
+@pytest.mark.parametrize(("heading", "title", "kind"), [
+    ("토지", "건물의 표시", "land"),
+    ("건물", "토지의 표시", "building"),
+    ("집합건물", "대지권의 목적인 토지의 표시", "building"),
+])
+def test_registry_kind_prefers_pdf_heading(heading, title, kind):
+    text = f"등기사항전부증명서\n  [{heading}] 서울특별시 강남구 역삼동 678-8\n【 표 제 부 】 ( {title} )"
+    assert registry.parse_registry_text(text)["kind"] == kind
+
+
 def test_registry_parses_and_masks():
     text = (FIXTURES / "registry.txt").read_text()
     data = registry.parse_registry_text(text)

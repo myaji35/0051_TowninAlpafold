@@ -54,6 +54,13 @@ def test_registry_store_matches_normalized_heading_and_refreshes_index(store):
     assert index.lookup("서울강남구역삼동679-1") is None
 
 
+def test_registry_store_indexes_collective_building_heading(store):
+    index, directory, _ = store
+    directory.mkdir()
+    (directory / "unit.pdf").write_bytes(_pdf("집합건물"))
+    assert index.lookup(ADDRESS)["kind"] == "building"
+
+
 def test_registry_store_ignores_address_on_later_pages_and_path_escapes(store):
     index, directory, calls = store
     outside = directory.parent / "outside"
