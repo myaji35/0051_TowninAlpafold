@@ -9,6 +9,7 @@ from pathlib import Path
 from .autofill import autofill
 from .calc import calculate
 from .checks import check
+from .heights import with_verified_heights
 from .model import REVENUE_FIELDS, infer_revenue_kind, load_property
 from .pdf import print_pdf
 from .registry import parse_registry
@@ -73,7 +74,9 @@ def generate(address=None, input_path=None, assumptions=None, registry=None, pho
         if prop.references:
             result["references"] = prop.references
     if address:
-        result["property"] = {key: value for key, value in data.items() if key not in ("registry", "references")}
+        result["property"] = with_verified_heights({
+            key: value for key, value in data.items() if key not in ("registry", "references")
+        })
         result["references"] = data["references"]
     if summary is not None:
         result["registry"] = summary

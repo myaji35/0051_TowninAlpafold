@@ -2,7 +2,7 @@
 
 from math import isfinite
 
-from .heights import height_display
+from .heights import height_display, verified_height
 from .calc import calculate, trade_comparison, whole_building_trades
 from .fetch import cached_trade_prices, property_trade_code
 from .checks import check
@@ -123,7 +123,7 @@ def analyze(data: dict) -> dict:
                 "coverage_limit_pct": site.coverage_limit_pct,
                 "far_base_pct": site.far_base_pct,
                 "far_limit_pct": site.far_limit_pct,
-                "height_limit_m": site.height_limit_m,
+                "height_limit_m": verified_height(data["site"], "height_limit_m"),
                 "height_display": height_display(data["site"]),
                 "coverage_pct": areas["coverage_pct"],
                 "far_pct": areas["far_pct"],

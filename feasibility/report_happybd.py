@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
 
-from .heights import HEIGHT_LABELS, height_display, height_entry
+from .heights import HEIGHT_LABELS, height_display, verified_height
 from .calc import calculate
 from .fetch import cached_trade_prices, property_trade_code
 from .ledgers import render_ledgers
@@ -51,8 +51,10 @@ def public_property(data):
     # Keep the verification result, never the original free-text parcel note.
     site = data.get("site") or {}
     for key in HEIGHT_LABELS:
-        number, _ = height_entry(site.get(key), site.get("source"), key)
-        if number != "미확인":
+        if key not in site:
+            continue
+        result["site"][key] = verified_height(site, key)
+        if result["site"][key] is not None:
             result["site"]["source"][key]["note"] = "필지별 근거 확인"
     registry = registry_evidence(data.get("registry"), include_masks=False)
     if registry:

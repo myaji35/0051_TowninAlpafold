@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta, timezone
 
 from .calc import M2_PER_PYEONG, trade_comparison, whole_building_trades
+from .heights import height_entry
 from .render import ADDRESS_SOURCE, FINANCIAL_CALC, METADATA, _calculated, _field_source, _registry_source
 from .rules import cost, lodging, tax
 
@@ -145,7 +146,13 @@ def _land(site, refs, parcel):
     land.append(_cell("공시지가 총액 (원)", area * rate if area is not None and rate is not None else None,
                       _calculated(area_source, rate_source), "확보 조건: 필지 면적·공시지가 조회"))
     condition = "확보 조건: 지구단위계획 결정도·시행지침 확보"
-    land.extend(_record(site, (("far_limit_pct", "상한 용적률 (%)"), ("height_limit_m", "높이 (m)")), condition))
+    land.extend(_record(site, (("far_limit_pct", "상한 용적률 (%)"),), condition))
+    height = site.get("height_limit_m")
+    number, detail = height_entry(height, city, "height_limit_m")
+    if number == "미확인":
+        land.append(_cell("높이 (m)", f"{number}({detail})"))
+    else:
+        land.append(_cell("높이 (m)", height, city["height_limit_m"]))
     land.extend(_cell(label, missing=condition) for label in ("권장용도", "건축선"))
     land.append(_cell("일조·가로구역 높이", missing="확보 조건: 건축사 검토"))
     uses = refs.get("land_use") or {}

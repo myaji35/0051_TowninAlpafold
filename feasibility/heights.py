@@ -39,6 +39,21 @@ def height_entry(value, sources, key):
     return f"{number}m", " · ".join(source[k] for k in fields)
 
 
+def verified_height(site, key):
+    value = site.get(key)
+    number, _ = height_entry(value, site.get("source"), key)
+    return None if number == "미확인" else value
+
+
+def with_verified_heights(data):
+    """Filter property JSON without changing the original input or adding absent fields."""
+    site = data.get("site")
+    if not isinstance(site, dict):
+        return data
+    heights = {key: verified_height(site, key) for key in HEIGHT_LABELS if key in site}
+    return {**data, "site": {**site, **heights}}
+
+
 def height_text(value, sources, key):
     number, detail = height_entry(value, sources, key)
     return f"{number}({detail})"
