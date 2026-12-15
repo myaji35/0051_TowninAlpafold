@@ -13,6 +13,7 @@ from threading import Lock
 from uuid import uuid4
 from weakref import WeakValueDictionary
 
+from .heights import with_verified_heights
 from .map_data import property_location
 from .report_happybd import KST, PRIVATE_VALUE, YIELDS, public_property, write_report_pdf
 from .studio import analyze
@@ -331,7 +332,7 @@ class HappyBDAdmin:
                 return self._map_cases()
             if method == "GET" and parts[:5] == ["", "api", "admin", "map", "cases"] and len(parts) == 6:
                 directory = self._case_dir(parts[5], listing=True)
-                return self._json(200, _read_json(directory / "property.json"))
+                return self._json(200, with_verified_heights(_read_json(directory / "property.json")))
             if method == "POST" and path == "/api/admin/cases":
                 data = self._json_body()
                 return self._create_case(data) if data is not None else None

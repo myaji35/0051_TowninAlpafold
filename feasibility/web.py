@@ -20,6 +20,7 @@ from .calc import calculate
 from .cli import generate
 from .district import district_data
 from .fetch import CACHE_DIR
+from .heights import with_verified_heights
 from .ledgers import render_ledgers
 from .map_data import MapData, parse_bbox, property_location
 from .model import load_property
@@ -332,7 +333,7 @@ def _autofill_property(data):
         statuses = result.get("references", {}).get("lookup_status", {})
         if statuses and all(source.get("status") == "error" for source in statuses.values()):
             return {"error": "공공데이터를 찾지 못했습니다. 주소를 확인하거나 직접 입력해 주세요."}
-        return result
+        return with_verified_heights(result)
     except Exception:
         return {"error": "공공데이터를 불러오지 못했습니다. 잠시 후 다시 시도하거나 직접 입력해 주세요."}
 
@@ -458,7 +459,7 @@ class ReviewHandler(HappyBDAdmin, BaseHTTPRequestHandler):
                 data = json.loads(preset.read_text(encoding="utf-8"))
             except (OSError, ValueError, RecursionError):
                 return self._json(400, {"error": "프리셋을 읽지 못했습니다."})
-            return self._json(200, data)
+            return self._json(200, with_verified_heights(data))
         segments = path.split("/")
         if len(segments) == 4 and segments[:2] == ["", "out"]:
             if self._admin_enabled and not self._admin_authorized():
@@ -567,7 +568,7 @@ class ReviewHandler(HappyBDAdmin, BaseHTTPRequestHandler):
             return self._json(400, {"error": "올바른 자료표 엑셀(.xls)을 선택해 주세요."})
         try:
             data = import_xls.import_workbook(body)
-            return self._json(200, data)
+            return self._json(200, [with_verified_heights(sheet) for sheet in data])
         except import_xls.XlrdUnavailable:
             return self._json(501, {"error": "서버에 xlrd 가 설치되지 않았습니다"})
         except Exception:

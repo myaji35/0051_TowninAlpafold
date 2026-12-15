@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from .calc import M2_PER_PYEONG
+from .heights import with_verified_heights
 from .model import load_property
 
 WON_PER_EOK = 100_000_000
@@ -389,7 +390,7 @@ def main():
                 name, data = import_sheet(sheet)
                 if name in presets:
                     parser.error(f"중복 프리셋 파일명 ({name})")
-                presets[name] = data
+                presets[name] = with_verified_heights(data)
     args.out.mkdir(parents=True, exist_ok=True)
     for name, data in presets.items():
         (args.out / name).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

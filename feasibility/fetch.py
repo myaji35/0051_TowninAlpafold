@@ -18,6 +18,8 @@ from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 
+from .heights import designation_group, is_height_restriction
+
 ROOT = Path(__file__).resolve().parents[1]
 CACHE_DIR = ROOT / "data_raw" / "feasibility" / "cache"
 VWORLD_FALLBACK = Path("/Volumes/E_SSD/02_GitHub.nosync/0031_LandCheck/.env")
@@ -358,19 +360,27 @@ def land_use(pnu, *, refresh=False):
     def fetch(key):
         rows = _vworld_rows("getLandUseAttr", key, pnu, "landUses", "landUseAttrs")
         zones, districts, plans = [], [], []
+        groups = {"지구단위계획": plans, "용도지역": zones, "용도지구·기타": districts}
         designations = []
         for row in rows:
             name = row.get("prposAreaDstrcCodeNm") or row.get("prposAreaDstrcNm")
             if not name:
                 continue
             designations.append({"name": name, "conflict": row.get("cnflcAtNm")})
-            group = plans if "지구단위계획" in name else zones if name.endswith("지역") else districts
+            group = groups[designation_group(name)]
             if name not in group:
                 group.append(name)
         return {"zoning": zones, "districts": districts, "district_plan": plans,
                 "has_district_plan": bool(plans), "designations": designations}
 
-    return _lookup(_identifier(pnu), "land_use:v2", "브이월드 토지이용계획", "VWORLD_API_KEY", fetch, refresh)
+    result = _lookup(_identifier(pnu), "land_use:v2", "브이월드 토지이용계획", "VWORLD_API_KEY", fetch, refresh)
+    # Older v2 caches grouped height restrictions with zoning.
+    zones = result.get("zoning") or []
+    restrictions = [name for name in zones if is_height_restriction(name)]
+    if restrictions:
+        result["zoning"] = [name for name in zones if name not in restrictions]
+        result["districts"] = list(dict.fromkeys([*result.get("districts", []), *restrictions]))
+    return result
 
 
 def _gov_error(code, message, key):

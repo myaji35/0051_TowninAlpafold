@@ -86,7 +86,7 @@ def test_form_simplifies_zoning_row_and_preserves_compact_limit_notation():
     assert "건축 검토 비고" in region
     assert all(name not in region for name in ("도시지역", "가로구역별", "대공방어협조구역", "다른 지정 구역"))
     overview = next(row for row in report.split("</tr>") if ">* 건축물개요</th>" in row)
-    assert "건60%, 용(기준800%,허용880%),높이(기준60m,최고90m)" in re.sub("<[^>]+>", "", overview)
+    assert "건60%, 용(기준800%,허용880%),높이(기준 미확인(고시문 미확보),최고 미확인(고시문 미확보))" in re.sub("<[^>]+>", "", overview)
 
 
 def test_only_form_with_coordinates_opts_in_to_print_map_wait():

@@ -161,7 +161,8 @@ def test_analyze_permitting_checks(server):
         "coverage_limit_pct": 60,
         "far_base_pct": 50,
         "far_limit_pct": 65,
-        "height_limit_m": 40,
+        "height_limit_m": None,
+        "height_display": {"height_base_m": "미확인(고시문 미확보)", "height_limit_m": "미확인(고시문 미확보)"},
         "coverage_pct": 64,
         "far_pct": pytest.approx(66.116),
         "coverage_estimated": False,
@@ -169,6 +170,25 @@ def test_analyze_permitting_checks(server):
     warnings = {warning["code"]: warning for warning in result["warnings"]}
     assert warnings["C8"]["declared"] == {"용적률": 65, "건폐율": 60}
     assert warnings["C10"]["computed"] == {"건폐율": 64}
+
+
+def test_analyze_verified_height(server):
+    data = _preset(OFFICE)
+    data["site"].update(height_limit_m=40, source={"height_limit_m": {
+        "kind": "공공", "status": "ok", "source": "가상고시", "notice_date": "2025-01-01",
+        "url": "https://example.org/notice", "note": "결정도 A구역"}})
+    status, body = _post(server, "/api/analyze", data)
+    assert status == 200
+    permit = json.loads(body)["permitting"]
+    assert permit["height_limit_m"] == 40
+    assert permit["height_display"]["height_limit_m"].startswith("40m(가상고시")
+
+
+def test_preset_hides_unverified_heights(server):
+    status, body = _request(server, "GET", "/api/preset?" + urlencode({"name": HOTEL}))
+    assert status == 200
+    site = json.loads(body)["site"]
+    assert site["height_base_m"] is None and site["height_limit_m"] is None
 
 
 def test_analyze_trade_comparison_from_input():
@@ -251,6 +271,7 @@ def test_autofill_preserves_sources_and_handles_failures(server, monkeypatch):
     address = "가상시 예시동 100-1"
     public = {"kind": "공공", "status": "ok", "source": "시험 자료"}
     prop = _preset(OFFICE)
+    prop["site"].update(height_base_m=60, height_limit_m=90)
     prop["site"]["parcels"][0]["source"] = {"area_m2": public}
 
     def lookup(received, assumptions):
@@ -261,6 +282,7 @@ def test_autofill_preserves_sources_and_handles_failures(server, monkeypatch):
     payload = {"address": address, "asset_type": "office", "scheme": "hold"}
     monkeypatch.setattr(web, "autofill", lookup)
     status, body = _post(server, "/api/autofill", payload)
+    prop["site"].update(height_base_m=None, height_limit_m=None)
     assert status == 200 and json.loads(body) == prop
     assert analyze(json.loads(body))["facts"]["land_area"] == {"value": 500, "public": True}
 
@@ -349,6 +371,7 @@ def test_import_xls_upload(server, monkeypatch):
     assert _request(server, "POST", path, body, {"Origin": "https://example.org"})[0] == 403
     assert not calls
     status, response = _request(server, "POST", path, body)
+    sheets[1]["site"].update(height_base_m=None, height_limit_m=None)
     assert status == 200 and json.loads(response) == sheets
     assert calls == [body]
 
@@ -1002,6 +1025,7 @@ def test_map_case_data_requires_operator(map_server, tmp_path):
     marker, = json.loads(body)["cases"]
     assert marker["name"] == prop["meta"]["project_name"] and marker["id"] == number
     status, body = _request(map_server, "GET", endpoint + "/" + number, headers=auth)
+    prop["site"].update(height_base_m=None, height_limit_m=None)
     assert status == 200 and json.loads(body) == prop
 
 

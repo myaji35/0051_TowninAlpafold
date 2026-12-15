@@ -8,6 +8,7 @@ import re
 from collections import Counter
 from types import SimpleNamespace
 
+from .heights import HEIGHT_LABELS, height_text
 from .calc import M2_PER_PYEONG, _revenue_rows, calculate, trade_comparison
 from .checks import _normalized_lot, address_lot, check, source_mismatch_message
 from .registry import restriction_label
@@ -276,8 +277,8 @@ def _site(prop, result):
         ("용도지역", site.zoning, site.source.get("zoning")),
         ("지구단위계획", site.district_plan, site.source.get("district_plan")),
         ("건폐율 한도", _num(site.coverage_limit_pct, "%"), site.source.get("coverage_limit_pct")),
-        _paired("높이 기준 / 최고", (_num(site.height_base_m, "m"), site.source.get("height_base_m")),
-                (_num(site.height_limit_m, "m"), site.source.get("height_limit_m"))),
+        *((label, height_text(getattr(site, key), site.source, key), site.source.get(key))
+          for key, label in HEIGHT_LABELS.items()),
     ]
     if site.districts:
         facts.append(("지구", site.districts, site.source.get("districts")))
