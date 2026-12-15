@@ -4,7 +4,8 @@ import re
 from collections import Counter
 from html import escape
 
-from .registry import land_evidence, owner_display, OWNERSHIP, _live_rows, registry_evidence, restriction_label, server_registry_label, stale_registry
+from .registry import OWNERSHIP, _live_rows, registry_evidence, restriction_label
+from .registry import land_evidence, owner_display, server_registry_label, stale_registry
 
 EMPTY = "주소로 공공데이터를 불러오면 장부 자료가 채워집니다"
 BUILDING = {

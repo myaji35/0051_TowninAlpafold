@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from feasibility.calc import calculate
 from feasibility.import_xls import _floors, find_label, import_sheet
 from feasibility.model import load_property
 from feasibility.studio import analyze
@@ -259,6 +260,6 @@ def test_location_requires_lot_boundary(scenario_rows, address, matches):
 
 def test_white_tower_income_matches_d0f1c3b():
     data = json.loads((PRESETS / "mz_sillim-white-tower_yeoksam.json").read_text())
-    annual = analyze(data)["annual"]["net"]
-    assert annual == pytest.approx(1_940_440_000, rel=0, abs=0.01)
-    assert annual / 12 == pytest.approx(161_703_333.333333, rel=0, abs=0.01)
+    result = calculate(load_property(data))
+    assert result["annual"]["net"] == pytest.approx(1_940_440_000, rel=0, abs=0.01)
+    assert result["monthly"]["net"] == pytest.approx(161_703_333.333333, rel=0, abs=0.01)
