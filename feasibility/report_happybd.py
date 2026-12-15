@@ -8,7 +8,7 @@ from pathlib import Path
 from .calc import calculate
 from .fetch import cached_trade_prices, property_trade_code
 from .ledgers import render_ledgers
-from .registry import registry_evidence
+from .registry import land_evidence, registry_evidence
 from .model import load_property
 from .pdf import print_pdf
 from .render_form import CSS, _man as form_man, _num as form_num, _won as form_won, form_content
@@ -50,6 +50,9 @@ def public_property(data):
     registry = registry_evidence(data.get("registry"), include_masks=False)
     if registry:
         result["registry"] = registry
+    land = land_evidence(data.get("land_registry"), include_masks=False)
+    if land:
+        result["land_registry"] = land
     for index, loan in enumerate((result.get("financing") or {}).get("tranches", []), 1):
         if isinstance(loan, dict):
             loan["name"] = f"대출 {index}"

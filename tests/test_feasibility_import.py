@@ -255,3 +255,10 @@ def test_location_requires_lot_boundary(scenario_rows, address, matches):
     scenario_rows[2][2] = address
     _, data = import_rows(scenario_rows)
     assert ("latitude" in data["site"]) == matches
+
+
+def test_white_tower_income_matches_d0f1c3b():
+    data = json.loads((PRESETS / "mz_sillim-white-tower_yeoksam.json").read_text())
+    annual = analyze(data)["annual"]["net"]
+    assert annual == pytest.approx(1_940_440_000, rel=0, abs=0.01)
+    assert annual / 12 == pytest.approx(161_703_333.333333, rel=0, abs=0.01)

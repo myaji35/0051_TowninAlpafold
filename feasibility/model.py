@@ -7,7 +7,7 @@ from pathlib import Path
 from types import UnionType
 from typing import Literal, Mapping, Union, get_args, get_origin
 
-from .registry import registry_evidence
+from .registry import land_evidence, registry_evidence
 
 @dataclass
 class Meta:
@@ -189,6 +189,7 @@ class Property:
     registry: str | None = None
     input_dir: Path = field(default_factory=Path.cwd)
     references: dict = field(default_factory=dict)
+    land_registry: dict | None = None
     registry_summary: dict | None = field(default=None, init=False)
 
 
@@ -348,5 +349,6 @@ def load_property(path_or_dict):
         None if isinstance(registry, dict) else _validate(registry, str | None, "registry"), input_dir,
         _validate(_optional_block(data, "references"), dict, "references"),
     )
+    prop.land_registry = land_evidence(data.get("land_registry"))
     prop.registry_summary = registry_evidence(registry)
     return prop

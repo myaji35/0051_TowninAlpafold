@@ -1370,7 +1370,7 @@ async function renderRecords() {
     site: {pnu: property.site.pnu},
     building: property.building,
     references: property.references,
-    registry: property.registry
+    land_registry: property.land_registry, registry: property.registry
   });
   if (body === recordsRequest) return;
   recordsRequest = body;
@@ -1670,6 +1670,7 @@ $("address").onchange = () => {
       preset = "";
       delete property.meta.project_key;
       delete property.meta.scenario;
+      delete property.land_registry;
       delete property.registry;
       status("registry-status", "");
     }
@@ -1826,7 +1827,10 @@ $("registry-file").onchange = async () => {
   }
 };
 $("registry-remove").onclick = () => {
-  edit(() => delete property.registry);
+  edit(() => {
+    delete property.land_registry;
+    delete property.registry;
+  });
   status("registry-status", "등기부 요약을 삭제했습니다.");
 };
 $("import-xls").onclick = () => $("xls-file").click();
@@ -1907,7 +1911,9 @@ async function autofill() {
   $("autofill").disabled = true;
   status("register-status", "공공데이터를 조회하는 중입니다.");
   try {
-    const found = await post("/api/autofill", {address, asset_type:property.meta.asset_type, scheme:$("scheme").value});
+    const payload = {address, asset_type:property.meta.asset_type, scheme:$("scheme").value};
+    if (addressKey(address) === addressKey(property.site.address) && property.registry && !Object.hasOwn(property.registry, "viewed_at")) payload.registry = property.registry;
+    const found = await post("/api/autofill", payload);
     if (version !== loadVersion) return;
     found.meta = {...property.meta, ...found.meta, project_name:projectName(property, address)};
     const previousAddress = baseline?.property.site.address ?? property.site.address;
@@ -1924,7 +1930,8 @@ async function autofill() {
     const data = {...property, ...found, operation:property.operation, acquisition:property.acquisition};
     const preserve = sameAddress && Boolean(selected || preset || property.references?.ledger_estimates);
     applyLedgerDefaults(data, property, preserve, sameAddress);
-    if (!sameAddress) delete data.registry;
+    if (!found.registry) delete data.registry;
+    if (!found.land_registry) delete data.land_registry;
     install(data, preset, null, {save:autosave || !preset || selected !== null});
     showSaved();
     status("register-status", hasParcels

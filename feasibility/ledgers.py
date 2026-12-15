@@ -4,7 +4,7 @@ import re
 from collections import Counter
 from html import escape
 
-from .registry import OWNERSHIP, _live_rows, registry_evidence, restriction_label
+from .registry import land_evidence, owner_display, OWNERSHIP, _live_rows, registry_evidence, restriction_label, server_registry_label, stale_registry
 
 EMPTY = "주소로 공공데이터를 불러오면 장부 자료가 채워집니다"
 BUILDING = {
@@ -148,6 +148,9 @@ def render_ledgers(data, *, report=False):
                       + _source(land_source, "브이월드 토지특성") + _source(use_source, "브이월드 토지이용계획"))
 
     registry = registry_evidence(data.get("registry"), include_masks=not report)
+    land_doc = land_evidence(data.get("land_registry"), include_masks=not report)
+    registry = registry or land_doc
+    land_missing = "<p>토지 등기 미확인(토지등기 PDF 미보유)</p>"
     restriction_count = None
     if registry and "gap" in registry["sections_read"]:
         counts = Counter(row["purpose"] for row in _live_rows(registry["gap"]))
@@ -157,9 +160,10 @@ def render_ledgers(data, *, report=False):
     disposition_table = _table(("항목", "장부 확인값"), ((DISPOSITION_LABEL, restriction_count),))
     iros = '<p><a href="https://www.iros.go.kr" target="_blank" rel="noopener">인터넷등기소에서 발급</a></p>'
     if not registry:
+        owner = "" if report else f"<p>현재 소유자 {owner_display([], False)}</p>"
         registry_card = _card("등기부등본", "error", "등기부등본 미첨부",
                               "<p>인터넷등기소에서 내려받은 글자 PDF를 물건등록에서 첨부해 주세요.</p>"
-                              + disposition_table + iros)
+                              + owner + land_missing + disposition_table + iros)
     else:
         summary = registry["summary"]
         missing = [label for key, label in (("title", "표제부"), ("gap", "갑구"), ("eul", "을구"))
@@ -167,6 +171,23 @@ def render_ledgers(data, *, report=False):
         body = "<h4>표제부</h4>"
         kind = {"land": "토지", "building": "건물"}.get(registry["kind"])
         body += f"<p>등기 대상 {_text(kind)}</p>" + _facts(registry["title"], REGISTRY_TITLE)
+        if not report:
+            body += _table(("항목", "갑구 확인값"), [("현재 소유자", owner_display(summary["current_owner"], True))])
+        if registry["kind"] == "land":
+            land_doc = registry
+        if land_doc:
+            body += "<h4>토지등기 PDF 확보</h4>"
+            if land_doc is not registry:
+                body += _facts(land_doc["title"], REGISTRY_TITLE)
+                if not report:
+                    body += _table(("항목", "갑구 확인값"), [("토지 현재 소유자", owner_display(land_doc["summary"]["current_owner"], True))])
+        else:
+            body += land_missing
+        label = server_registry_label(registry)
+        if label:
+            body += f"<p>{_text(label)}</p>"
+            if stale_registry(registry):
+                body += "<p>오래된 등기부</p>"
         owners = []
         for row in registry["gap"]:
             if row["purpose"] in OWNERSHIP:

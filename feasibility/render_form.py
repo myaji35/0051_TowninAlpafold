@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from .calc import M2_PER_PYEONG
-from .registry import _holder, _redact
+from .registry import land_evidence, owner_display, _holder, _redact, registry_evidence
 from .render import (
     ADDRESS_SOURCE, ASSETS, SCHEMES, _calculated, _cell, _common_source, _field_source, _is_got,
     _media_parts, _plain, _registry_source,
@@ -188,7 +188,8 @@ def _header(meta, address, *, screen=False, anonymous=False):
     ]
 
 
-def _parcels(parcels, summary, *, screen=False, anonymous=False):
+def _parcels(parcels, summary, *, land_doc=None, screen=False, anonymous=False):
+    summary = summary or land_doc
     registry = (summary or {}).get("summary") or {}
     reg_source = _registry_source(summary or {})
     safe_owners = []
@@ -197,7 +198,7 @@ def _parcels(parcels, summary, *, screen=False, anonymous=False):
             masked = name if re.fullmatch(r"[가-힣A-Za-z]○+", name) else _holder(_redact(name))
             if masked:
                 safe_owners.append(masked)
-    owner_names = " / ".join(safe_owners)
+    owner_names = owner_display(safe_owners, bool(summary))
     ownership = " · ".join(filter(None, (owner_names,
                                          registry.get("acquired_date"), registry.get("acquired_cause"))))
     claims = registry.get("live_mortgages") or []
@@ -206,26 +207,30 @@ def _parcels(parcels, summary, *, screen=False, anonymous=False):
                   for item in (registry.get("restrictions") or []) if item)
     if not rights and summary and {"gap", "eul"}.issubset(summary.get("sections_read") or ()):
         rights = ["없음"]
-    lot = ((summary or {}).get("title") or {}).get("lot")
+    if (summary or {}).get("kind") == "land":
+        land_doc = registry_evidence(summary)
+    land_info = (land_doc or {}).get("summary") or {}
+    lot = ((land_doc or {}).get("title") or {}).get("lot")
+    land_source = _registry_source(land_doc or {})
     rows = []
     for index, parcel in enumerate(parcels):
         area = parcel.get("area_m2")
         source = _source(parcel, "area_m2")
         matches = lot and parcel.get("lot") == lot
-        bought = owner_names if matches else None
+        bought = " / ".join(land_info.get("current_owner") or []) if matches and not anonymous else None
         rows.append(_row(
             _label("토지", rows=len(parcels) + 1) if index == 0 else "",
             _data(parcel.get("lot"), _source(parcel, "lot")), _data(_num(area, " ㎡"), source),
             _data(_num(_quotient(area, M2_PER_PYEONG), " 평"), _calculated(source)),
-            _data(" · ".join(filter(None, (bought, registry.get("acquired_cause")))) if matches else None, reg_source),
-            _data(span=2), _data(), _data(registry.get("acquired_date") if matches else None, reg_source),
+            _data(" · ".join(filter(None, (bought, land_info.get("acquired_cause")))) if matches else None, land_source),
+            _data(span=2), _data(), _data(land_info.get("acquired_date") if matches else None, land_source),
         ))
     total = _sum_complete(parcel.get("area_m2") for parcel in parcels)
     total_source = _calculated(*(_source(parcel, "area_m2") for parcel in parcels))
     rows.extend([
         _row(_label("계"), _data(_num(total, " ㎡"), total_source, css="emphasis"),
              _data(_num(_quotient(total, M2_PER_PYEONG), " 평"), total_source, css="emphasis"), _data(), _data(span=2), _data(), _data()),
-        _row(_label("갑 구"), _label("소유자"), _part("", 7) if screen or anonymous else _data(ownership or None, reg_source, span=7)),
+        _row(_label("갑 구"), _label("소유자"), _part("", 7) if anonymous or (screen and not summary) else _data(ownership or None, reg_source, span=7)),
         _row(_label("을 구"), _label("저당권"), _part("", 7) if screen or anonymous else _data(" · ".join(rights) or None, reg_source, span=7)),
     ])
     return rows, total, total_source
@@ -595,10 +600,11 @@ def form_content(data, result=None, warnings=None, summary=None, address=None, *
     if screen or anonymous:
         meta = {**meta, "company": "HappyBD"}
         data = {**data, "meta": meta}
-        summary = None
+        summary = None if anonymous else registry_evidence(data.get("registry"))
     address = address or site.get("address")
     parcels = [parcel for parcel in site.get("parcels") or [] if parcel] or [(data.get("references") or {}).get("land_parcel") or {}]
-    land_rows, land, land_source = _parcels(parcels, summary, screen=screen, anonymous=anonymous)
+    land_doc = land_evidence(data.get("land_registry"), include_masks=not anonymous)
+    land_rows, land, land_source = _parcels(parcels, summary, land_doc=land_doc, screen=screen, anonymous=anonymous)
     physical, scripts = _physical(data, parcels, land, land_source, result, screen=screen, anonymous=anonymous)
     rows = [
         *_header(meta, address, screen=screen, anonymous=anonymous),
